@@ -1,8 +1,9 @@
 # Changelog — apipass-integrations
 
-## 0.18.4
+## 0.21.3
 ### Corrigido
 - **`build-flow`: trigger REST e steps NodeJS devem ser criados com `failOnError: true`.** O template generico de "Campos obrigatorios em todos os steps" traz `"failOnError": false`, e fluxos de exemplo montados a partir dele propagavam o `false` para a `RestTrigger` e para os `NodeJSUtility`. O step NodeJS nao permite alterar `failOnError` manualmente na interface depois de criado, entao um NodeJS que nasce `false` so e corrigido regravando o fluxo via `save_flow_development`. Documentado na secao "Trigger REST (webhook)" (exemplo agora com `"failOnError": true`), na secao "Step NodeJS" e como excecao explicita logo apos o template generico, com a ressalva de manter o tratamento de erro (resposta generica `{{$.flowExecution.status}}` diferente de `OK` no `.StopV2Step` ou conector "Tratar erro", conforme `review-flow` C12/S4). Observado construindo o fluxo `Insere Medicao` (integracao SESuite com RM TOTVS), que foi montado com `false` e precisou ser regravado.
+  
 ## 0.21.2
 ### Corrigido
 - **Gotcha: XML/SOAP exportado como string pura pelo NodeJS vira objeto** (`apipass-gotchas`) — `$export(null, xmlString)` faz a plataforma converter o XML em objeto (perde prefixos e namespaces) e o HTTP step seguinte envia o objeto, nao o XML; o destino (ex. SAP via SOAP) responde erro de processamento mesmo com o mesmo payload funcionando no SoapUI. Correcao: exportar `{ envelope }` e usar `{{$.aN.body.envelope}}` no `rawData`. Inclui como confirmar a causa (NodeJS temporario com `fetch` mostrando `typeof` e a resposta bruta). Confirmado ao vivo num fluxo de producao (SAP/Dpaschoal, 02/12/2026).

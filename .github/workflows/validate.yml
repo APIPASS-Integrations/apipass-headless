@@ -1,0 +1,46 @@
+name: Validar plugin multi-ferramenta
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Validar skills e manifestos (Claude, Codex, Copilot, Cursor)
+        run: node scripts/build.mjs --check
+      - name: Testar hook de confirmacao
+        run: |
+          out=$(echo '{"tool_name":"mcp__apipass__publish_flow","tool_input":{"flowId":"f"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          echo "$out" | grep -q '"permissionDecision":"ask"'
+          out=$(echo '{"tool_name":"mcp__apipass__list_flows","tool_input":{}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          test -z "$out"
+          out=$(echo '{"tool_name":"run_test_flow","tool_input":"{}","mcp_server_name":"apipass"}' | node plugins/apipass-integrations/hooks/confirm-publish.js --cursor)
+          echo "$out" | grep -q '"permission":"ask"'
+          out=$(echo '{"tool_name":"list_flows","tool_input":"{}","mcp_server_name":"other"}' | node plugins/apipass-integrations/hooks/confirm-publish.js --cursor)
+          test "$out" = '{}'
+          out=$(echo '{"tool_name":"mcp__apipass__unpublish_mcp_server","tool_input":{"mcpServerId":"s","environmentId":"e"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          echo "$out" | grep -q 'DESPUBLICAR o MCP Server'
+          out=$(echo '{"tool_name":"mcp__apipass__configure_mcp_server_auth","tool_input":{"mcpServerId":"s"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          echo "$out" | grep -q '"permissionDecision":"ask"'
+          out=$(echo '{"tool_name":"mcp__apipass__add_mcp_server_tool","tool_input":{}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          test -z "$out"
+          out=$(echo '{"tool_name":"mcp__apipass__delete_dashboard","tool_input":{"dashboardId":"d"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          echo "$out" | grep -q '"permissionDecision":"ask"'
+          echo "$out" | grep -q 'dashboard d'
+          out=$(echo '{"tool_name":"mcp__apipass__delete_widget","tool_input":{"dashboardId":"d","widgetId":"w"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          echo "$out" | grep -q '"permissionDecision":"ask"'
+          echo "$out" | grep -q 'widget w'
+          out=$(echo '{"tool_name":"delete_dashboard","tool_input":"{\"dashboardId\":\"d\"}","mcp_server_name":"apipass"}' | node plugins/apipass-integrations/hooks/confirm-publish.js --cursor)
+          echo "$out" | grep -q '"permission":"ask"'
+          echo "$out" | grep -q 'dashboard d'
+          out=$(echo '{"tool_name":"mcp__apipass__archive_dashboard","tool_input":{"dashboardId":"d"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          test -z "$out"
+          out=$(echo '{"tool_name":"mcp__grafana__delete_dashboard","tool_input":{"dashboardId":"d"}}' | node plugins/apipass-integrations/hooks/confirm-publish.js)
+          test -z "$out"

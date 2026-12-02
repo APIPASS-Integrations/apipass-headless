@@ -1,6 +1,6 @@
 ---
 name: apipass-patterns
-description: 'Estrutura de um fluxo da APIPASS — montagem incremental, contadores lastGeneratedStepId/lastGeneratedLoopId, leitura da estrutura, versoes e publicacao (environment).'
+description: 'Estrutura de um fluxo da APIPASS — montagem incremental, ids dos steps, leitura da estrutura, versoes, publicacao (environment) e o modelo de MCP Server (fluxos como ferramentas de agente).'
 disable-model-invocation: false
 ---
 
@@ -9,15 +9,15 @@ disable-model-invocation: false
 ## Montagem incremental
 ```
 create_flow(name, projectId, confirm: true)   -> flowId
-save_flow_development(id: flowId, steps: [...], lastGeneratedStepId, lastGeneratedLoopId, logEnabled, confirm: true)
+save_flow_development(id: flowId, steps: [...], confirm: true)
 ```
 Para alterar um fluxo existente: `get_flow_development(flowId)` -> ajuste os steps -> `save_flow_development(...)`.
 
-## Contadores (regra critica)
-- `lastGeneratedStepId` = **id numerico do ultimo step gerado + 1** (NAO e apenas ">= o maior id"). Ex.: se o maior step gerado e `a0`, entao `lastGeneratedStepId: 1`.
-- **O step de fim e SENTINELA**: `a999` (`.StopV2Step`/`.StopStep`) usa um id fixo convencional e **NAO conta** para o calculo. Ignore-o ao achar o maior id gerado.
-- Ao adicionar um step novo, use o valor atual de `lastGeneratedStepId` como `id` numerico do novo step e incremente o contador.
-- `lastGeneratedLoopId`: idem para loops. >= 0.
+## Contadores (calculados pela API)
+- `lastGeneratedStepId` e `lastGeneratedLoopId` (e o `lastGeneratedStepId` de cada `LoopCanvas`) sao **calculados pela API** a partir dos ids dos steps. **Nao os envie** em `save_flow_development` — qualquer valor enviado e ignorado.
+- Para entrarem na conta, os ids devem seguir o padrao: `a<n>` (steps), `l<n>` (loops) e `l<n>a<n>` (steps dentro do loop).
+- `trigger` e o step de fim (`a999`, `.StopV2Step`/`.StopStep`) tem ids fixos e **nao contam**.
+- Ao adicionar um step novo, use o proximo numero livre (maior sufixo + 1) no id.
 
 ## Ler a estrutura
 - `get_flow_development(flowId)` — os steps (use para aprender shapes e para editar).
@@ -41,6 +41,25 @@ Depois:
 >     "groups": [ { "rules": [ { "input": "{{$.flowExecution.status}}", "condition": "TEXT_DOES_NOT_MATCH", "expected": "OK" } ] } ] }
 > ]
 > ```
+
+---
+
+## MCP Servers — fluxos como ferramentas de agente
+Um **MCP Server** e um recurso de projeto, listado ao lado dos fluxos (`list_mcp_servers(projectId)`). Montagem passo a passo na skill `build-mcp-server`; o trigger na skill `build-flow` (secao "Trigger MCP Tool").
+
+| Conceito | Onde mora | Observacao |
+|---|---|---|
+| Server ID | servidor (`serverId`) | identificador legivel da URL, `[a-z0-9-]`, unico na conta. Diferente do `id` opaco (`mcpServerId` nas tools). |
+| Instrucao | servidor (`instructions`) | lida pelo LLM para decidir quando usar o servidor. |
+| Ferramenta | vinculo servidor ↔ fluxo | `name` (o que o agente chama, `[a-z0-9_-]`, ate 64, unico no servidor), `title` e `description` (o que o agente ve). Nao deriva do nome do fluxo; renomear o fluxo nao muda a ferramenta. |
+| Contrato de execucao | trigger MCP Tool do fluxo | `inputSchema` e anotacoes, compartilhados por todos os vinculos do fluxo. |
+| Publicacao | servidor, por environment | URL `https://{flowEngineIdentifier}.core.apipass.com.br/mcp/{environment}/{serverId}`; so environment cloud. |
+
+Regras que mais confundem:
+- **Disponibilidade e dinamica:** a ferramenta aparece num environment so se o fluxo dela tambem estiver publicado ali (`list_mcp_server_tools` mostra `AVAILABLE` / `FLOW_NOT_PUBLISHED` / `UNKNOWN`). Despublicar o fluxo tira a ferramenta do agente sem tocar no servidor.
+- **Sem rascunho:** com o servidor publicado, alterar Server ID, instrucao ou ferramentas publica na hora em todos os environments marcados. Renomear o servidor nao publica.
+- **Concorrencia:** `update_mcp_server` e `configure_mcp_server_auth` exigem a `revision` atual; revisao velha volta 409.
+- **Cada chamada de ferramenta e uma execucao do fluxo** — aparece nos logs como qualquer execucao (`list_flow_execution_logs`).
 
 ---
 
@@ -123,12 +142,12 @@ Sempre preencha o campo `oas` ao criar ou editar fluxos com RestTrigger.
 ## Teste de fluxo
 - `list_test_flows(flowId)` — cenarios de teste existentes.
 - `create_test_flow(name, flowId, environmentId, payload, confirm: true)` — cria um cenario.
-- `run_test_flow(flowId, environmentId, payload, confirm: true)` — **executa** o fluxo com o payload no environment (efeito real: cria execucao e roda os passos). Sempre confirme com o usuario, nomeando o environment e o que sera disparado. Depois, investigue o resultado pelos logs (ver `/apipass-integrations:apipass-gotchas`).
+- `run_test_flow(flowId, environmentId, payload, confirm: true)` — **executa** o fluxo com o payload no environment (efeito real: cria execucao e roda os passos). Sempre confirme com o usuario, nomeando o environment e o que sera disparado. Depois, investigue o resultado pelos logs (ver a skill `apipass-gotchas`).
 
 ## Campos derivados no save (nao setar a mao)
 O `save_flow_development` preenche/deriva automaticamente alguns campos — o builder NAO precisa enviar:
 - `usedSteps` — dependencias entre steps, derivadas das interpolacoes `{{$.<id>}}` (confirma que as referencias resolveram).
-- Defaults seguros: `doc`, `timeout`, `mappingAttributesRootArray`, `httpProtocolVersion`/`httpTlsVersion`, `trigger: 0`.
+- Defaults seguros: `doc`, `timeout`, `mappingAttributesRootArray`, `httpProtocolVersion`/`httpTlsVersion`, `trigger: false` (booleano: `true` so no step `trigger`; nunca `0`/`1`).
 Envie apenas os campos de intencao; releia com `get_flow_development` para conferir o que o engine completou. Ao comparar/diferenciar fluxos (ex. harness), normalize esses campos — senao geram falso-positivo de divergencia.
 
 ## Validacao no save
@@ -272,10 +291,10 @@ Padrao para N subfluxos dedicados, roteados pelo valor de um campo do item:
   passo.
 - O subfluxo recebe o payload via `.trigger.childflow.ChildFlowTrigger` — o valor de `rawData` do
   step chamador chega em `$.trigger.body` no subfluxo (normalize com o mesmo padrao NodeJS de
-  `/apipass-integrations:apipass-gotchas`, "Em modo TEST o payload chega em `$.trigger`...").
+  a skill `apipass-gotchas`, "Em modo TEST o payload chega em `$.trigger`...").
 
 ### Gotcha de plataforma — RunChildFlow que para de disparar um flowId especifico
-Ver `/apipass-integrations:apipass-gotchas` (tabela principal) para o sintoma e a correcao —
+Ver a skill `apipass-gotchas` (tabela principal) para o sintoma e a correcao —
 resumo: se UM flowId especifico simplesmente nao dispara via RunChildFlow (nem sync nem async,
 sem erro), mas clones identicos disparam normal e o mesmo flow funciona via `run_test_flow`
 direto, suspeite de estado corrompido preso aquele flowId (tipico apos muitos `stop_execution`/
@@ -424,7 +443,7 @@ Quando um `nextSteps` aponta para um step cujo `type` e `.service.actions.Action
 
 > `save_flow_development` e `publish_flow` aceitam o specflow sem esse campo sem reclamar — o erro so aparece em execucao. Para confirmar o shape correto, leia um fluxo funcional existente com `get_flow_development`.
 
-> **Cuidado com o VALOR do `coreRouteType`, nao so a presenca.** Um valor errado-mas-plausivel (ex. acrescentar `_UTILITY` porque o `label` i18n da acao e `ACTIONS.DATA_STORE.PROJECT_STORE_GET_UTILITY`) NAO gera erro nenhum no save/publish/execucao — o engine simplesmente **trava a execucao indefinidamente** (fica `RUNNING` para sempre, sem erro, sem timeout). Isso e muito mais dificil de diagnosticar que a falta do campo (que falha rapido com "Method and URL are required"). O `coreRouteType` correto e o **actionId puro, sem sufixo** — confirme com `get_action(groupId, id)` (campo `coreRouteType` da resposta) antes de assumir um valor. Reproduzido de forma consistente: `PROJECT_STORE_GET_UTILITY`/`ACCOUNT_STORE_SET_UTILITY` (errado, trava) vs `PROJECT_STORE_GET`/`ACCOUNT_STORE_SET` (correto — vira `.store.ProjectStoreGetRouteConfig`/`SetRouteConfig` nativo no log, resposta em milissegundos). Ver tambem `/apipass-integrations:apipass-gotchas`.
+> **Cuidado com o VALOR do `coreRouteType`, nao so a presenca.** Um valor errado-mas-plausivel (ex. acrescentar `_UTILITY` porque o `label` i18n da acao e `ACTIONS.DATA_STORE.PROJECT_STORE_GET_UTILITY`) NAO gera erro nenhum no save/publish/execucao — o engine simplesmente **trava a execucao indefinidamente** (fica `RUNNING` para sempre, sem erro, sem timeout). Isso e muito mais dificil de diagnosticar que a falta do campo (que falha rapido com "Method and URL are required"). O `coreRouteType` correto e o **actionId puro, sem sufixo** — confirme com `get_action(groupId, id)` (campo `coreRouteType` da resposta) antes de assumir um valor. Reproduzido de forma consistente: `PROJECT_STORE_GET_UTILITY`/`ACCOUNT_STORE_SET_UTILITY` (errado, trava) vs `PROJECT_STORE_GET`/`ACCOUNT_STORE_SET` (correto — vira `.store.ProjectStoreGetRouteConfig`/`SetRouteConfig` nativo no log, resposta em milissegundos). Ver tambem a skill `apipass-gotchas`.
 
 ### Escopo de persistencia do Data Store (MEMORY vs FLOW vs PROJECT vs ACCOUNT)
 
@@ -472,3 +491,67 @@ Quando um fluxo faz varias chamadas HTTP em sequencia (ex. 4 consultas a um cata
 ```
 
 Mantenha o step de erro (ex. `a6`, um NodeJS que monta a mensagem) lendo cada chamada diretamente (`$.a1`, `$.a2`, ...) para o diagnostico detalhado — ele nao depende de qual switch roteou para ele, entao continua funcionando igual mesmo depois de remover os switches individuais.
+
+---
+
+## Metricas customizadas — COUNT, RATE, GAUGE, HISTOGRAM, SET
+
+Alem das metricas built-in (automaticas, por fluxo: `flow_executed`, `flow_success`, `flow_errors`, `flow_duration_milliseconds`, `flow_concurrent_executions`, `flow_throughput`), o catalogo tem **5 conectores de metrica customizavel** para eventos de **negocio** que as built-in nao cobrem (ex.: pedidos sincronizados, tamanho atual de uma fila interna, valor de uma transacao, clientes distintos atendidos no dia). Confirme o `actionId`/`coreRouteType` exato de cada um via `get_action(groupId, id)` antes de montar o step — nunca invente (mesma regra de qualquer acao do catalogo).
+
+| Tipo | Quando usar | `value` | Vira no Prometheus |
+|---|---|---|---|
+| **COUNT** | Contar ocorrencias de um evento de negocio (ex. "pedido sincronizado") | Opcional — em branco incrementa 1; numerico incrementa por esse valor (ex. tamanho de um lote) | `flow_custom_<nome>` (counter, sem sufixo `_total` — o catalogo e as queries do Monitor usam o nome exatamente como emitido) |
+| **RATE** | Vazao — quantidade processada por chamada (ex. "itens processados neste lote") | Obrigatorio, numerico | `flow_custom_<nome>` (counter, sem sufixo; some com `rate()`/`increase()` no PromQL, igual COUNT) |
+| **GAUGE** | Valor atual/absoluto no instante da emissao (ex. "tamanho da fila interna agora", "saldo disponivel") — cada emissao SUBSTITUI o valor anterior, nao acumula | Obrigatorio, numerico | `flow_custom_<nome>` (gauge, sem sufixo) |
+| **HISTOGRAM** | Distribuicao de valores/latencias de negocio (ex. "valor do pedido", "tempo de aprovacao manual") — quando a distribuicao importa mais que o total | Obrigatorio, numerico | `flow_custom_<nome>_bucket` / `_sum` / `_count` (como `flow_duration_milliseconds`; o catalogo tambem expoe `_max`) |
+| **SET** | Cardinalidade de valores unicos (ex. "clientes distintos atendidos hoje") — cada valor novo incrementa a cardinalidade; valor repetido nao conta de novo | Obrigatorio, texto (o proprio membro do conjunto, nao precisa ser numerico) | `flow_custom_<nome>` (gauge da cardinalidade, sem sufixo) |
+
+> **Nao duplique as metricas built-in.** Taxa de sucesso/erro, duracao e execucoes concorrentes do fluxo ja sao automaticas (`flow_executed`, `flow_duration_milliseconds`, etc.) — nao recrie com um COUNT/HISTOGRAM customizado. Metrica customizada e para o que so o negocio sabe (o fluxo processou um pedido de qual valor, uma fila interna chegou a qual tamanho), nao para redescrever execucao/erro/latencia do proprio fluxo.
+
+### Shape do step
+Acao de catalogo (`.service.actions.Action`), como qualquer outra — `actionId`/`coreRouteType` iguais ao tipo (`COUNT`, `RATE`, `GAUGE`, `HISTOGRAM` ou `SET`):
+```json
+{
+  "id": "a6",
+  "label": "Conta pedido sincronizado",
+  "type": ".service.actions.Action",
+  "actionId": "COUNT",
+  "coreRouteType": "COUNT",
+  "image": "https://s3.amazonaws.com/flow-manager-api-prd/actions/logo/COUNT.png",
+  "additionalConfiguration": true,
+  "failOnError": false,
+  "inputData": {
+    "metricName": "pedido_sincronizado",
+    "value": "",
+    "tags": [
+      { "key": "canal", "value": "{{$.trigger.body.canal}}" }
+    ]
+  },
+  "nextSteps": [{ "id": "a7", "type": "...", "sourceUUID": "integration-step-uuid-sourceEndpoint-a6", "targetUUID": "integration-step-uuid-targetEndpoint-a7" }]
+}
+```
+- `metricName`, `value` e cada `tags[].value` aceitam interpolacao mustache (`{{$.aN.body.campo}}`), igual qualquer outro campo de step.
+- **`tags[]` usa `key`/`value`** — **NAO** `label`/`value` (isso e o formato dos `headers` do step HTTP; confundir os dois e aceito silenciosamente no save, mas a tag nunca chega na metrica). Cada item vira uma label do Prometheus.
+- `failOnError: false` e o recomendado: uma falha ao emitir metrica (ex. nome invalido) nao deveria derrubar o fluxo de negocio.
+
+### Convencao de nome e tags
+- **`metricName`**: snake_case, estavel, descrevendo o evento de negocio (ex. `pedido_sincronizado`, `fila_interna_tamanho`, `cliente_atendido`). **Nunca renomeie uma metrica ja em producao** — quebra a serie historica e qualquer dashboard/alerta que a referencie; crie uma nova em vez de renomear.
+- **Nome final no Prometheus/OTel**: sempre `flow_custom_<metricName>` (prefixo fixo, nao configuravel) — e o que aparece em `list_metric_options`/`list_dimension_values` e nas queries de widget (skills `build-dashboard`/`analyze-dashboard`).
+- **Tags de baixa cardinalidade, sempre.** Nunca use como valor de tag algo com cardinalidade alta/ilimitada — id de execucao, email, CPF/CNPJ, payload bruto, timestamp, UUID gerado por requisicao. Cada combinacao unica de valores de tag vira uma serie nova no Prometheus; cardinalidade alta explode o numero de series (custo e performance de query). Prefira categorias/enums fechados (`canal`, `tipo_documento`, `status_negocio`, `regiao`) — se o valor pode ser "quase unico" por execucao, nao e tag, e no maximo o `value` de um HISTOGRAM/SET.
+
+### Tags reservadas — descartadas em silencio
+As dimensoes obrigatorias que a plataforma ja injeta (as mesmas de `flow_executed` e das demais built-in) **nunca podem ser sobrescritas** por uma tag do usuario — se `tags[]` incluir uma chave reservada, ela e **silenciosamente ignorada** (sem erro, sem aviso):
+```
+account_id, tenant_id, flow_engine_id, project_id, project_name,
+flow_id, flow_name, environment_id, environment_name, trigger_type,
+step_id, step_type, le
+```
+(`le` e a tag de limite de bucket dos histogramas — reservada mesmo fora de um HISTOGRAM customizado.) Nao tente usar uma tag chamada `flow_id`/`status`/etc. esperando sobrescrever o valor da plataforma; escolha outro nome.
+
+### Onde posicionar o step no fluxo
+Logo **apos** o step que determina o evento/valor de negocio a medir, antes de seguir para o proximo passo (ou para o Stop) — nunca antes, senao o `value`/tags interpolados ainda nao existem:
+- COUNT de "pedido sincronizado": depois do step que confirma a sincronizacao (ex. resposta 2xx do ERP/CRM), nao antes da chamada.
+- GAUGE de "tamanho da fila": depois de consultar o tamanho atual (ex. um `AOS_FIND_ONE_BY_QUERY`/HTTP que devolve a contagem).
+- HISTOGRAM de "valor do pedido": depois de o valor ser conhecido (ex. apos o parse do payload ou a resposta do ERP).
+- Dentro de um `LoopCanvas` (por item) ou de um branch de `SwitchUtility` (por caminho de negocio) sao posicoes validas — a metrica herda `step_id`/`step_type` do proprio step de metrica, nao do step anterior.
+- Use `failOnError: false` (ver acima) para a metrica nunca ser o motivo de o fluxo falhar.

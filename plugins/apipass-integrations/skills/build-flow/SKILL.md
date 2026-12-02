@@ -11,7 +11,7 @@ disable-model-invocation: false
 
 Siga este processo. Nao pule o planejamento. A fonte da verdade vive no workspace da APIPASS via ferramentas MCP — nunca edite JSON local.
 
-> **Fluxo de Agente de IA?** Se o pedido envolve um agente de IA, RAG ou base de conhecimento (`.service.ai.AiAgent`, modelos LLM, memoria, tools, vector store, embeddings), a topologia e **hub-and-spoke** — diferente da cadeia linear deste guia. Carregue `/apipass-integrations:build-agent-flow` (ele reaproveita a mecanica compartilhada daqui). Uma chamada simples ao ChatGPT sem tools (`CHATGPT_CREATE_COMPLETION`) e um passo linear normal e fica neste guia.
+> **Fluxo de Agente de IA?** Se o pedido envolve um agente de IA, RAG ou base de conhecimento (`.service.ai.AiAgent`, modelos LLM, memoria, tools, vector store, embeddings), a topologia e **hub-and-spoke** — diferente da cadeia linear deste guia. Carregue a skill `build-agent-flow` (ele reaproveita a mecanica compartilhada daqui). Uma chamada simples ao ChatGPT sem tools (`CHATGPT_CREATE_COMPLETION`) e um passo linear normal e fica neste guia.
 
 ## 0. Autenticacao
 As ferramentas operam como o usuario autenticado (Keycloak). Se alguma retornar `status: "login_necessario"` com uma `authorizeUrl`, mostre a URL ao usuario, peca para autorizar no navegador e refaca a acao. O token renova sozinho.
@@ -22,9 +22,9 @@ As ferramentas operam como o usuario autenticado (Keycloak). Se alguma retornar 
 - Faca 2-3 perguntas de design numa unica mensagem. Confirme o plano antes de construir.
 
 ## 2. Pesquisar as acoes (catalogo)
-Cada passo do fluxo e uma **acao** do catalogo. Para saber o `type` exato e o shape do `mappingAttributes`, delegue ao subagent `apipass-researcher` ou use `/apipass-integrations:research-action`. Nunca invente nomes/valores de campo — descubra via `get_action_struct` ou lendo um fluxo existente com `get_flow_development`.
+Cada passo do fluxo e uma **acao** do catalogo. Para saber o `type` exato e o shape do `mappingAttributes`, delegue ao subagente `apipass-researcher` (se a sua ferramenta suportar subagentes) ou siga a skill `research-action`. Nunca invente nomes/valores de campo — descubra via `get_action_struct` ou lendo um fluxo existente com `get_flow_development`.
 
-> Se uma das acoes for um Agente de IA (`.service.ai.AiAgent`) ou da familia de IA (modelos LLM, memoria, tools, vector store, embeddings, document loader/splitter), pare e use `/apipass-integrations:build-agent-flow` — a montagem desses passos e por `*RouteConfigId` (hub-and-spoke), nao por `nextSteps`.
+> Se uma das acoes for um Agente de IA (`.service.ai.AiAgent`) ou da familia de IA (modelos LLM, memoria, tools, vector store, embeddings, document loader/splitter), pare e use a skill `build-agent-flow` — a montagem desses passos e por `*RouteConfigId` (hub-and-spoke), nao por `nextSteps`.
 
 ## 2b. Padroes obrigatorios de estrutura de steps
 
@@ -34,7 +34,7 @@ Siga os padroes abaixo ao montar o array de steps. Nunca invente IDs, tipos ou i
 - Trigger sempre: `id: "trigger"`
 - Steps sequenciais: `id: "a0"`, `"a1"`, `"a2"`, etc.
 - Step de fim sempre: `id: "a999"`
-- `lastGeneratedStepId` = maior numero sufixo dos steps regulares (ex: a0,a1,a2 → `lastGeneratedStepId: 2`)
+- Os contadores `lastGeneratedStepId`/`lastGeneratedLoopId` sao calculados pela API — nao envie
 
 ### Trigger scheduler
 ```json
@@ -91,13 +91,50 @@ A imagem do trigger REST é **`"api"`** (NÃO `"rest"` — `"rest"` renderiza im
 
 **`RestTrigger` pode exigir Authorization via `authIds[]` — mas isso quebra link clicavel.** E possivel setar `authProvider: "ENDPOINT"` + `authIds: ["<authId>"]` (array, nao o `authId` singular) apontando pra uma credencial `ENDPOINT`. Isso faz a plataforma validar o header `Authorization` da requisicao real contra o `token` guardado na credencial **antes mesmo do fluxo executar** — e uma protecao de verdade a nivel de plataforma (sem header → 401 automatico; com o token, cru ou `Bearer <token>` → 200), nao uma checagem manual dentro do fluxo. **Trade-off:** como exige um header HTTP customizado, **nao funciona com um link clicado direto no navegador** (browsers nao anexam `Authorization` numa navegacao simples) — serve so para chamada programatica (outro sistema/script). Se o caso de uso e um dashboard/relatorio que humanos abrem clicando num link, use protecao via query param (`?key=...`, checada dentro do proprio fluxo no `.StopV2Step` com `groups`/`TEXT_DOES_NOT_MATCH`) — mais fraca (chave na URL, sem log de acesso), mas e a que funciona pra esse caso. **Pergunte ao usuario antes de sugerir/implementar auth por header num RestTrigger** — so faz sentido se o consumidor for outro sistema, nao um humano clicando num link.
 
+### Trigger MCP Tool (ferramenta de agente de IA)
+Use quando o fluxo vai ser **ferramenta de um MCP Server** (um agente de IA chama o fluxo). So fluxos com este trigger podem ser vinculados a um servidor — a montagem do servidor fica na skill `build-mcp-server`. A imagem e **`"mcp_tool"`**.
+```json
+{
+  "id": "trigger",
+  "trigger": true,
+  "label": "Início",
+  "image": "mcp_tool",
+  "nodeSize": "small",
+  "type": ".trigger.mcp.McpToolTrigger",
+  "description": "Consulta o saldo em estoque de um produto pelo SKU",
+  "readOnlyHint": true,
+  "destructiveHint": false,
+  "idempotentHint": true,
+  "openWorldHint": false,
+  "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"sku\": { \"type\": \"string\", \"description\": \"SKU do produto\" }\n  },\n  \"required\": [\"sku\"]\n}",
+  "previousSteps": [],
+  "nextSteps": [{ "id": "a0", "type": "...", "sourceUUID": "integration-step-uuid-sourceEndpoint-trigger", "targetUUID": "integration-step-uuid-targetEndpoint-a0" }]
+}
+```
+- **`inputSchema`** (obrigatorio) — JSON Schema dos argumentos da ferramenta, como **string** (o editor grava o texto digitado; objeto tambem e aceito). A raiz precisa ser `"type": "object"`; sem `$schema` vale o draft 2020-12 (tambem aceita 2019-09 e draft-07). O `save_flow_development` recusa schema invalido. Ferramenta sem argumentos: `{"type":"object","properties":{}}`. E o contrato que o agente usa para montar a chamada: descreva cada propriedade (`description`) e marque as obrigatorias.
+- **Anotacoes** (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) — dizem ao agente o risco de chamar a ferramenta. Sem valor, o runtime assume o pior caso: `readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`, `openWorldHint: true`. Uma consulta pura deve declarar `readOnlyHint: true` e `destructiveHint: false`.
+- **`description`** (opcional) — so documenta o fluxo para quem monta o servidor; **nao** vai para o agente. O texto que o agente ve e o `title`/`description` do vinculo com o servidor (skill `build-mcp-server`).
+- **Argumentos:** chegam em **`{{$.trigger.body.<campo>}}`** (no NodeJS, `$.trigger.body.<campo>`) — **nao** em `$.trigger.<campo>`, que resolve vazio sem erro. Ja vem validados contra o `inputSchema`: argumento obrigatorio ausente e recusado antes de o fluxo rodar. O trigger tambem expoe quem chamou em `$.trigger.caller`: `server` (`id` = Server ID, `name`, `environmentName`), `tool` (o `name` do vinculo), `credential` (`type`, `id`) e `user`.
+- **Resposta (step de fim):** o agente recebe o `body` da resposta escolhida do stop v2. Nesse trigger o **`responseData.status` e `SUCCESS` ou `ERROR`, nunca um codigo HTTP** (igual ao Child Flow). Qualquer valor diferente de `SUCCESS` — inclusive `"200"` — chega ao agente como **erro da ferramenta** (`isError`), mesmo com todos os steps `OK`. Monte uma resposta `default` com `status: "SUCCESS"` para o caminho feliz e as de erro com `status: "ERROR"` e `groups`. Execucao com erro, parada ou resposta `ERROR` chegam ao agente com o id da execucao e o `body` da resposta.
+```json
+"responses": [
+  { "description": "Default", "default": true, "groups": [],
+    "responseData": { "status": "SUCCESS", "contentType": "application/json", "headers": [], "body": "{{$.a0.body}}" } },
+  { "description": "Erro",
+    "responseData": { "status": "ERROR", "contentType": "application/json", "headers": [], "body": "{{$.a0.body}}" },
+    "groups": [ { "rules": [ { "input": "{{$.flowExecution.status}}", "condition": "TEXT_DOES_NOT_MATCH", "expected": "OK" } ] } ] }
+]
+```
+- **Tempo de espera:** a chamada espera o fluxo terminar ate um limite da plataforma (igual para todas as ferramentas); se estourar, o agente recebe erro com o id da execucao e o fluxo **continua** rodando. Mantenha o fluxo curto — processamento longo deve ir para fila (AMS) ou subfluxo assincrono.
+- **Trocar o trigger** de um fluxo que ja e ferramenta (ou arquivar o fluxo) desfaz o vinculo com os servidores e descarta o nome da ferramenta — confira antes com `list_flow_mcp_servers(flowId)`.
+
 ### Loop — use SEMPRE o v3 (`LoopCanvas`)
 O único tipo de loop válido é **`.utility.loop.LoopCanvas`** (image `"loop"`). Os tipos
 `.utility.loop.LoopUtility` e `.utility.loop.LoopUtilityV2` foram **descontinuados** — nunca os use.
 
 O `LoopCanvas` carrega o corpo do loop em `loopSteps` (NÃO em steps de topo). Início/fim do corpo são
 `.StartLoop` (`l1StartLoop`) e `.StopLoop` (`l1999`); os passos do corpo usam ids `l1a0`, `l1a1`, … e
-`lastGeneratedLoopId` reflete o número do loop (`l1` → 1).
+o contador de loops é calculado pela API a partir dos ids `l<n>`.
 
 **Campos obrigatórios do loop — `loopType` E `source` (não só `valid`):**
 - `loopType: "EACH_ITEM"` — **sem esse campo, a UI pode ATÉ mostrar "Item de Array" no dropdown "Tipo de Loop" (valor de exibição/default), mas a configuração real não fica persistida e a execução roda indefinidamente** (nunca termina o loop). Sempre setar explicitamente.
@@ -125,6 +162,35 @@ O `LoopCanvas` carrega o corpo do loop em `loopSteps` (NÃO em steps de topo). I
 }
 ```
 
+**Modo de repetição fixa (`loopType: "TIMES"`) — alternativa ao `EACH_ITEM`.** Quando o loop não
+itera um array mas um número fixo de vezes ("Tipo de Loop: Repetição" na UI, configurado no
+próprio step `.StartLoop`/"Início" do corpo, mas persistido nestes campos do `LoopCanvas` pai),
+os campos mudam:
+- `loopType: "TIMES"` (em vez de `"EACH_ITEM"`).
+- `numberOfTimes: <N>` no lugar de `source`/`valid` — não há array a iterar, então não existe
+  item atual exposto via `.data` nesse modo.
+- `failOnError: false` no próprio `LoopCanvas` — confirmado em fluxo real publicado
+  (`{"loopType":"TIMES","numberOfTimes":2,"failOnError":false}`): um erro dentro do corpo numa
+  iteração não aborta automaticamente o loop inteiro.
+- **A contagem de repetições é responsabilidade do próprio step de Loop** — não é necessário
+  montar um Switch checando um índice de iteração só para limitar quantas vezes o corpo roda.
+  Use esse modo para padrões de retry (tentar uma chamada; se falhar, tentar de novo até N
+  vezes) sem simular um contador manualmente.
+- Para sair do loop antes de esgotar as repetições configuradas (ex.: retry teve sucesso já na
+  1ª tentativa), use `.utility.loop.BreakLoop` dentro de `loopSteps` — encerra o loop
+  imediatamente e a execução segue para o `nextSteps` do próprio `LoopCanvas`, **sem passar
+  pelo `.StopLoop` interno do corpo** (confirmado em fluxo real: o `nextSteps` de um
+  `BreakLoop` fica vazio/implícito — ele não se liga a nenhum outro step dentro do loop, é um
+  "salto" direto para fora). Para apenas avançar para a próxima iteração sem terminar o loop
+  (deixar a iteração atual acabar sem break), simplesmente não chame `BreakLoop` nela — existe
+  também `.utility.loop.ContinueLoop` (mesmo grupo/imagem) para isso.
+- `get_flow_development` em fluxos com Loop grande (muitos steps de fallback dentro do corpo)
+  pode truncar a resposta antes de alcançar os campos `loopType`/`numberOfTimes` do
+  `LoopCanvas` pai — eles ficam depois do array `loopSteps` fechar no JSON, que pode ser grande
+  o bastante para nunca ser alcançado pelo limite de tamanho da resposta. Não há alternativa
+  via API para contornar isso; se precisar desse valor e a resposta truncar, pergunte
+  diretamente a quem configurou o loop na UI em vez de insistir em rebuscar.
+
 ### Tipos fixos canonicos (NUNCA invente o `type`)
 Esses steps "fixos" existem no catalogo (`list_actions`) — mas atencao ao **grupo**, que NAO bate com o rotulo visual. Filtrar pelo nome errado faz o catalogo parecer vazio e leva a inventar um `type` que o engine aceita no save mas a **UI nao abre**. Os types corretos:
 
@@ -134,6 +200,8 @@ Esses steps "fixos" existem no catalogo (`list_actions`) — mas atencao ao **gr
 | Tratar erro | `.utility.error.ErrorHandler` | `error` | `error-route` |
 | Loop (v3) | `.utility.loop.LoopCanvas` | `loop` | `loop` |
 | Inicio/Fim do loop | `.StartLoop` / `.StopLoop` | `loop` | `start` / `stop` |
+| Parar loop (break) | `.utility.loop.BreakLoop` | `loop` | `break-loop` |
+| Continuar loop (continue) | `.utility.loop.ContinueLoop` | `loop` | (mesmo grupo `loop`) |
 | Fim do fluxo | `.StopV2Step` | `stop` | `stop` |
 
 NUNCA use `.conditional.SwitchV2`, `.errorhandler.ErrorHandler`, `.utility.loop.LoopUtility(V2)` — sao inventados/descontinuados e quebram o designer.
@@ -203,7 +271,7 @@ O campo `responses` e obrigatorio para publicar (sem ele, `publish_flow` retorna
 - Entradas adicionais para cada codigo de erro com `groups` definindo a condicao de ativacao.
 - `oas.jsonSchema` e sempre uma **string** JSON serializada (nunca objeto).
 
-Ver shape completo e exemplos em `/apipass-integrations:apipass-patterns` (secao "Documentacao OpenAPI (OAS)").
+Ver shape completo e exemplos na skill `apipass-patterns` (secao "Documentacao OpenAPI (OAS)").
 
 ### Conexoes entre steps
 - `nextSteps[].sourceUUID`: `"integration-step-uuid-sourceEndpoint-{id-origem}"`
@@ -235,7 +303,7 @@ Isso vale tanto dentro de codigo NodeJS quanto em interpolacoes mustache (`{{...
 Isso vale dentro de codigo NodeJS (`$.a0.body.campo`) e dentro de interpolacoes (`"{{$.a0.body.campo}}"`).
 
 ### AMS e AOS — filas assincronas e Object Store
-Para consumir/publicar mensagens via fila (AMS) ou persistir dados no MongoDB nativo da APIPASS (AOS), ver `/apipass-integrations:apipass-patterns` (secoes "AMS — Apipass Message System" e "AOS — Apipass Object Store") — shapes completos do trigger `TriggerAMSConsumeMessage`, do step `AMS_SEND_MESSAGE`, de `AOS_FIND_ONE_BY_QUERY`/`AOS_UPDATE`/`AOS_INSERT`/`AOS_DELETE` e do NodeJS helper de `$set`.
+Para consumir/publicar mensagens via fila (AMS) ou persistir dados no MongoDB nativo da APIPASS (AOS), ver a skill `apipass-patterns` (secoes "AMS — Apipass Message System" e "AOS — Apipass Object Store") — shapes completos do trigger `TriggerAMSConsumeMessage`, do step `AMS_SEND_MESSAGE`, de `AOS_FIND_ONE_BY_QUERY`/`AOS_UPDATE`/`AOS_INSERT`/`AOS_DELETE` e do NodeJS helper de `$set`.
 
 **`deleteStrategy` do trigger AMS — valores exatos:** `"IMMEDIATELY"` ou `"ON_FLOW_SUCCESS"` (NAO `"ON_SUCCESS"` — esse valor parece plausivel mas nao existe; o engine aceita no save sem erro, mas a UI nao reconhece o valor ao abrir o step: o dropdown "Estrategia de remocao da mensagem" aparece vazio e, por consequencia, o campo dependente `defaultVisibilityTimeout` (numero, em segundos) tambem aparece vazio mesmo que ja esteja salvo. Sintoma identico ao bug do `loopType`/`source` do Loop — confira sempre o valor exato reabrindo o step na UI apos o save.
 
@@ -253,7 +321,7 @@ Para consumir/publicar mensagens via fila (AMS) ou persistir dados no MongoDB na
 
 **`bearerToken`/`contentType` de nivel raiz NAO sao aplicados de fato a requisicao (confirmado empiricamente com teste de eco via httpbin.org).** Mesmo preenchidos, o header `Authorization` nao e enviado e o `Content-Type` real da chamada e sempre `text/plain`, nunca o valor configurado. Esses campos existem no `stepSkeleton` (copie-os por compatibilidade de schema), mas nao confie neles para autenticacao ou content-type — configure via `headers` (abaixo).
 
-**`Authorization` e `Content-Type` so funcionam via o array `headers`, e cada item usa `label`/`value` — NUNCA `key`/`value`.** Um header montado com `key` em vez de `label` e aceito silenciosamente pelo `save_flow_development` e pela execucao (sem erro, sem log), mas o header nunca e enviado. Exemplo completo, incluindo o token OAuth de uma autorizacao referenciada no proprio step via `authId`/`authProvider` (sintaxe de interpolacao sem o id embutido — ver `/apipass-integrations:apipass-actions`):
+**`Authorization` e `Content-Type` so funcionam via o array `headers`, e cada item usa `label`/`value` — NUNCA `key`/`value`.** Um header montado com `key` em vez de `label` e aceito silenciosamente pelo `save_flow_development` e pela execucao (sem erro, sem log), mas o header nunca e enviado. Exemplo completo, incluindo o token OAuth de uma autorizacao referenciada no proprio step via `authId`/`authProvider` (sintaxe de interpolacao sem o id embutido — ver a skill `apipass-actions`):
 ```json
 "headers": [
   { "label": "Content-Type", "value": "application/json" },
@@ -270,7 +338,7 @@ Para consumir/publicar mensagens via fila (AMS) ou persistir dados no MongoDB na
 - Campos da acao em `inputData: {...}`
 - Interpolacao: `"{{$.a2.body.campo}}"`
 
-### Campos obrigatorios em todos os steps
+### Campos comuns a todos os steps
 ```json
 {
   "authProvider": "",
@@ -284,10 +352,13 @@ Para consumir/publicar mensagens via fila (AMS) ou persistir dados no MongoDB na
   "valid": true,
   "mappingAttributes": {},
   "mappingAttributesRootArray": {},
-  "trigger": 0
+  "trigger": false
 }
 ```
 > **Excecao importante:** `failOnError` vem `false` neste template generico, mas a **trigger REST** e todo step **NodeJS** devem ser criados com `"failOnError": true` (ver "Trigger REST (webhook)" e "Step NodeJS"). Os demais tipos seguem o que cada secao indica (ex.: `ERROR_ROUTE` com `true`).
+- **`trigger` e booleano**: `true` so no step `trigger`, `false` (ou ausente) nos demais. Nunca `0`/`1` — o `save_flow_development` recusa. Ao editar um fluxo antigo salvo com `trigger: 0`, troque por `false`.
+- **`positionX`/`positionY` sao numeros** (ex. `8190`), nunca string.
+- Obrigatorios em todo step: `id`, `label`, `type`, `image`, `valid`, `positionX`, `positionY`. Os demais acima sao opcionais — fluxos montados na interface nao os trazem em todo step, e o save aceita de volta o que `get_flow_development` devolveu.
 
 ## 2c. Autorizacoes (credenciais) — referencie, nunca embuta
 **Principio central da plataforma: um step NUNCA carrega credenciais/segredos embutidos. Ele referencia uma autorizacao ja cadastrada pelos campos `authId` + `authProvider`.**
@@ -310,10 +381,13 @@ Ao reconstruir ou **portar** um fluxo para OUTRA conta, lembre que custom action
 1. `create_project` (se necessario) — exige `confirm: true`.
 2. `create_flow(name, projectId)` — exige `confirm: true`. Guarde o `flowId`.
 3. Monte o array de `steps` seguindo os padroes da secao 2b.
-4. `save_flow_development(id, steps, lastGeneratedStepId, lastGeneratedLoopId, logEnabled, confirm: true)`.
+4. `save_flow_development(id, steps, confirm: true)`.
 
 ## 4. Validacao (automatica no save)
-O `save_flow_development` valida ANTES de enviar e bloqueia em caso de erro (ids duplicados, `id`/`type` vazios, `lastGeneratedStepId` menor que o maior id de step). Corrija os erros listados e tente de novo. Campos obrigatorios com default seguro sao preenchidos automaticamente — confira os avisos.
+O `save_flow_development` valida ANTES de enviar e bloqueia em caso de erro (ids duplicados, `id`/`type` vazios). Corrija os erros listados e tente de novo. Campos obrigatorios com default seguro sao preenchidos automaticamente — confira os avisos.
+
+## 4a. Metricas antes de versionar (opcional)
+Antes de criar a versao, pare e avalie se o fluxo tem eventos de negocio que merecem observabilidade propria — algo que as metricas built-in automaticas (`flow_executed`, `flow_success`, `flow_errors`, `flow_duration_milliseconds`, etc.) nao capturam (ex.: quantos pedidos foram sincronizados, o valor de uma transacao, o tamanho de uma fila interna). Esses casos sao candidatos aos 5 conectores de metrica customizavel (`COUNT`/`RATE`/`GAUGE`/`HISTOGRAM`/`SET`, skill `apipass-patterns` secao "Metricas customizadas"). Em vez de descobrir manualmente cada candidato, rode a skill `suggest-metrics` apontando para este fluxo — ela devolve sugestoes de metrica (tipo, `value`, tags, apos qual step inserir e a pergunta de negocio que responde) que voce aplica com `save_flow_development` mediante confirmacao do usuario. Opcional e nao bloqueia o `create_version`/`publish_flow` a seguir.
 
 ## 4b. Versionar e publicar (cadeia)
 A publicacao depende de uma versao, e a versao depende do save. Ordem:
@@ -322,8 +396,10 @@ A publicacao depende de uma versao, e a versao depende do save. Ordem:
 3. `publish_flow(environmentId, historyId, confirm: true)` — publica a versao no environment (use `list_environments` / `get_published_environments_for_flow` para achar os ids).
 Para testar antes de publicar: `run_test_flow(flowId, environmentId, payload, confirm: true)`. Todas essas operacoes tem efeito real — confirme com o usuario.
 
+Fluxo com trigger MCP Tool: depois de publicado, vincule-o a um MCP Server e publique o servidor (skill `build-mcp-server`). A ferramenta so aparece para o agente nos environments onde o fluxo esta publicado. Antes de **despublicar** um fluxo, confira com `list_flow_mcp_servers(flowId)` se ele e ferramenta de algum servidor publicado e avise o usuario: os agentes perdem a ferramenta na hora.
+
 ## 5. Investigar execucoes
-Apos publicar/rodar, analise logs (ver `/apipass-integrations:apipass-gotchas`): `list_flow_execution_logs` -> `get_flow_execution_log` -> `list_step_execution_logs` -> `read_step_payload`.
+Apos publicar/rodar, analise logs (ver a skill `apipass-gotchas`): `list_flow_execution_logs` -> `get_flow_execution_log` -> `list_step_execution_logs` -> `read_step_payload`.
 
 ## Principios
 - Descubra tecnicamente, esclareca estrategicamente.
@@ -332,14 +408,17 @@ Apos publicar/rodar, analise logs (ver `/apipass-integrations:apipass-gotchas`):
 - Nunca invente IDs, tipos ou imagens de steps — siga os padroes da secao 2b.
 - Nao existe um `.body` universal — o shape de saida varia por tipo de step (ver secao "Acesso a saida de steps"). Confirme sempre via `get_action_struct`/`get_flow_development` antes de assumir `.body`.
 - Operacoes com efeito colateral (`create_*`, `save_flow_development`, `publish_flow`, `delete_*`) exigem `confirm: true` E confirmacao do usuario.
-- Contadores `lastGeneratedStepId`/`lastGeneratedLoopId` devem refletir os ids usados (ver patterns).
+- Nao envie `lastGeneratedStepId`/`lastGeneratedLoopId`: a API calcula (ver patterns).
 
 ## Skills relacionadas
-- `/apipass-integrations:build-agent-flow` — construir fluxos de Agente de IA / RAG (topologia hub-and-spoke)
-- `/apipass-integrations:apipass-agent-actions` — anatomia das acoes de IA e do agente
-- `/apipass-integrations:research-action` — pesquisar uma acao do catalogo
-- `/apipass-integrations:create-action` — criar uma custom action a partir de doc de API
-- `/apipass-integrations:apipass-actions` — anatomia do FlowStep e catalogo
-- `/apipass-integrations:apipass-patterns` — estrutura do fluxo, contadores, publicacao
-- `/apipass-integrations:apipass-gotchas` — erros comuns e debug de execucao
-- `/apipass-integrations:set-account` — definir a conta/realm
+- skill `build-agent-flow` — construir fluxos de Agente de IA / RAG (topologia hub-and-spoke)
+- skill `build-mcp-server` — expor fluxos com trigger MCP Tool como ferramentas de um MCP Server
+- skill `apipass-agent-actions` — anatomia das acoes de IA e do agente
+- skill `research-action` — pesquisar uma acao do catalogo
+- skill `create-action` — criar uma custom action a partir de doc de API
+- skill `apipass-actions` — anatomia do FlowStep e catalogo
+- skill `apipass-patterns` — estrutura do fluxo, contadores, publicacao, metricas customizadas
+- skill `apipass-gotchas` — erros comuns e debug de execucao
+- skill `set-account` — definir a conta/realm
+- skill `suggest-metrics` — sugerir metricas customizadas de negocio para o fluxo
+- skill `build-dashboard` — montar uma dashboard do Monitor com as metricas do fluxo

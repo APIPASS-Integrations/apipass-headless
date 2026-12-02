@@ -3,6 +3,55 @@
 ## 0.18.4
 ### Corrigido
 - **`build-flow`: trigger REST e steps NodeJS devem ser criados com `failOnError: true`.** O template generico de "Campos obrigatorios em todos os steps" traz `"failOnError": false`, e fluxos de exemplo montados a partir dele propagavam o `false` para a `RestTrigger` e para os `NodeJSUtility`. O step NodeJS nao permite alterar `failOnError` manualmente na interface depois de criado, entao um NodeJS que nasce `false` so e corrigido regravando o fluxo via `save_flow_development`. Documentado na secao "Trigger REST (webhook)" (exemplo agora com `"failOnError": true`), na secao "Step NodeJS" e como excecao explicita logo apos o template generico, com a ressalva de manter o tratamento de erro (resposta generica `{{$.flowExecution.status}}` diferente de `OK` no `.StopV2Step` ou conector "Tratar erro", conforme `review-flow` C12/S4). Observado construindo o fluxo `Insere Medicao` (integracao SESuite com RM TOTVS), que foi montado com `false` e precisou ser regravado.
+## 0.21.2
+### Corrigido
+- **Gotcha: XML/SOAP exportado como string pura pelo NodeJS vira objeto** (`apipass-gotchas`) — `$export(null, xmlString)` faz a plataforma converter o XML em objeto (perde prefixos e namespaces) e o HTTP step seguinte envia o objeto, nao o XML; o destino (ex. SAP via SOAP) responde erro de processamento mesmo com o mesmo payload funcionando no SoapUI. Correcao: exportar `{ envelope }` e usar `{{$.aN.body.envelope}}` no `rawData`. Inclui como confirmar a causa (NodeJS temporario com `fetch` mostrando `typeof` e a resposta bruta). Confirmado ao vivo num fluxo de producao (SAP/Dpaschoal, 02/12/2026).
+
+## 0.21.1
+### Corrigido
+- **Nomes de metrica documentados com sufixo `_total` indevido** (`apipass-patterns`, `build-dashboard`, `suggest-metrics`, `build-flow`, agentes `apipass-metrics-advisor`/`apipass-widget-builder`) — as metricas built-in (`flow_executed`, `flow_success`, `flow_errors`, `flow_throughput`) e as customizadas COUNT/RATE (`flow_custom_<nome>`) e HISTOGRAM (`flow_custom_<nome>_bucket`/`_sum`/`_count`) **nao levam** o sufixo `_total` que o Counter do Micrometer registra internamente — o catalogo (`list_metric_options`) e as queries do Monitor usam o nome ja sem esse sufixo. Confirmado testando ao vivo no Monitor (consulta a `flow_executed` retorna dado; a `flow_executed_total` nao retorna nada). O fix anterior do CONSOLE-2054 (review do PR #31) tinha adicionado esse sufixo com base no codigo-fonte do `core-route`, sem validar contra o comportamento real do catalogo/consulta.
+
+## 0.21.0
+### Adicionado
+- **Skills `suggest-metrics`, `build-dashboard` e `analyze-dashboard`** (CONSOLE-2054) — o ciclo completo de observabilidade de negocio sobre a aba Monitor, usando as tools de dashboards/widgets do servidor MCP 0.13.1:
+  - `suggest-metrics`: analisa um fluxo OU todos os fluxos de um projeto e propoe metricas customizadas (COUNT/RATE/GAUGE/HISTOGRAM/SET) — tipo, `value`, tags, apos qual step inserir e a pergunta de negocio que cada uma responde. Consolida as sugestoes de todos os fluxos antes de aplicar, aplica via `save_flow_development` so com confirmacao explicita por metrica, e oferece montar a dashboard ao final (handoff para `build-dashboard`). Usa o subagente `apipass-metrics-advisor` (um por fluxo) quando a ferramenta suporta subagentes.
+  - `build-dashboard`: entrevista objetivo, escopo (conta/projeto/fluxo/environment) e periodo, descobre as metricas disponiveis com `list_metric_options`, cria a dashboard com as variaveis certas pro escopo (`create_dashboard`) e os widgets planejados e aprovados pelo usuario, cada um validado com `preview_widget_query`/`run_widget_query` antes de `create_widget` (subagente `apipass-widget-builder`, um por widget), ajusta o layout no fim com `update_widgets_layout` e devolve o link do Monitor.
+  - `analyze-dashboard`: roda `run_dashboard_queries` com `compareWithPrevious` (periodo atual x anterior) e gera um relatorio de negocio — KPIs, tendencias, anomalias, erro x volume, latencia p95, riscos, recomendacoes e metricas que faltam. Usa o subagente `apipass-widget-analyst` por widget quando a dashboard tem muitos. Documenta a limitacao de `compareWithPrevious` em presets "ate agora" (`today`, `last7d`, etc.) — o periodo anterior nao cobre o mesmo trecho; prefira presets fechados (`yesterday`, `lastWeek`, `lastMonth`).
+- **Secao "Metricas customizadas — COUNT, RATE, GAUGE, HISTOGRAM, SET" na skill `apipass-patterns`**: os 5 conectores de metrica de negocio, o shape do step (`tags[]` usa `key`/`value`, diferente dos `headers` do step HTTP que usam `label`/`value`), a convencao de nome (`metricName` -> `flow_custom_<metricName>` no Prometheus, nunca renomear em producao), tags de baixa cardinalidade, as tags reservadas descartadas em silencio (`account_id`, `flow_id`, `step_id`, `le`, etc.) e o aviso para nao duplicar as metricas built-in (`flow_executed_total`, `flow_duration_milliseconds`, etc.).
+- **`build-flow`** ganha um passo opcional (secao "4a. Metricas antes de versionar") sugerindo rodar `suggest-metrics` antes do `create_version`; **`review-flow`** ganha a regra S9 (fluxo com evento de negocio claro mas sem nenhuma metrica `flow_custom_*`) apontando para a mesma skill.
+- **Tres novos agentes**: `apipass-metrics-advisor` (sugere metricas de um fluxo, nunca aplica), `apipass-widget-builder` (monta, valida e cria um widget) e `apipass-widget-analyst` (le-o resumo de um widget ja executado e devolve o achado de negocio) — seguem o mesmo padrao de `apipass-researcher`/`apipass-action-author`.
+- **Gate de confirmacao** para `delete_dashboard` e `delete_widget` (irreversiveis): hook `confirm-publish.js` (Claude, Copilot, Cursor) e `approval_mode: "prompt"` (Codex), com casos no `validate.yml`.
+
+## 0.20.2
+### Corrigido
+- **Trigger MCP Tool: argumentos e status da resposta** (`build-flow`, `build-mcp-server`), confirmados num teste de ponta a ponta em producao. Os argumentos chegam em `{{$.trigger.body.<campo>}}` (nao em `$.trigger.<campo>`, que resolve vazio sem erro), e o trigger expoe quem chamou em `$.trigger.caller`. No stop v2 desse trigger o `responseData.status` e `SUCCESS`/`ERROR`, nunca codigo HTTP: com `"200"` toda chamada chegava ao agente como erro, mesmo com todos os steps `OK`. A `build-flow` ganha o exemplo de `responses` com `SUCCESS`/`ERROR`, e a `build-mcp-server` uma secao de como depurar uma chamada que falha.
+
+## 0.20.1
+### Corrigido
+- **`trigger` dos steps e booleano, nao numero** (`build-flow`, `apipass-patterns`). A lista de campos comuns ensinava `"trigger": 0`; o editor e o core-route usam booleano (`true` so no step `trigger`). O servidor MCP 0.13.1 passa a recusar `trigger` numerico no `save_flow_development`, entao fluxos antigos salvos com `trigger: 0` precisam de `false` no proximo save. A `build-flow` tambem explicita que `positionX`/`positionY` sao numeros e quais campos sao obrigatorios em todo step.
+
+## 0.20.0
+### Adicionado
+- **Skill `build-mcp-server`** (CONSOLE-2100): cria um MCP Server num projeto, vincula fluxos de trigger MCP Tool como ferramentas (`name`/`title`/`description` no vinculo), publica por environment, devolve a URL de cada um e configura a autenticacao opcional. Lista as mudancas que quebram agentes ja configurados (Server ID, `name` da ferramenta, despublicar, remover ferramenta, trocar o trigger do fluxo) e manda avisar antes, ja que com o servidor publicado toda alteracao vai na hora para os environments marcados. Usa as tools de MCP Server do servidor MCP 0.13.0.
+- **Trigger MCP Tool na skill `build-flow`**: shape do step (`.trigger.mcp.McpToolTrigger`, imagem `mcp_tool`), `inputSchema` como string com raiz `object`, anotacoes com os defaults do runtime, `description` que so documenta o fluxo, argumentos em `{{$.trigger.*}}`, resposta pelo stop e o limite de espera da chamada. Antes de despublicar um fluxo, conferir com `list_flow_mcp_servers` se ele e ferramenta de algum servidor.
+- **Secao "MCP Servers" na skill `apipass-patterns`**: Server ID x `mcpServerId`, onde mora cada atributo, disponibilidade dinamica por environment, publicacao sem rascunho e `revision`.
+- **Gate de confirmacao** para `publish_mcp_server`, `unpublish_mcp_server` e `configure_mcp_server_auth`: hook `confirm-publish.js` (Claude, Copilot, Cursor), `approval_mode: "prompt"` (Codex) e casos no `validate.yml`.
+
+## 0.19.1
+### Alterado
+- **Skills nao orientam mais o envio de `lastGeneratedStepId`/`lastGeneratedLoopId`** em `save_flow_development` (`apipass-patterns`, `apipass-gotchas`, `apipass-actions`, `build-flow`, `review-flow`). Os contadores passaram a ser calculados pela API a partir dos ids dos steps (CONSOLE-1813) e o servidor MCP deixou de aceita-los/valida-los; a regra de ids (`a<n>`, `l<n>`, `l<n>a<n>`; `trigger` e `a999` fixos, fora da conta) segue documentada. `save_flow_development` tambem deixou de receber `logEnabled` (flag de fluxo sem uso; o log e por step e segue documentado). A regra C3 do `review-flow` foi removida e a C2 virou checagem do padrao de ids.
+
+## 0.19.0
+### Adicionado
+- **Suporte multi-ferramenta: Codex, GitHub Copilot (CLI e VS Code) e Cursor**, alem do Claude Code. A fonte continua unica em `plugins/apipass-integrations/` (skills no padrao aberto Agent Skills + servidor MCP hospedado); cada ferramenta ganhou so o seu manifesto:
+  - Codex: `plugins/apipass-integrations/.codex-plugin/plugin.json` (o marketplace `.claude-plugin/marketplace.json` ja e lido pelo Codex).
+  - Cursor: `plugins/apipass-integrations/.cursor-plugin/plugin.json` + `.cursor-plugin/marketplace.json` na raiz.
+  - Copilot: le o formato do Claude direto; `.github/plugin/marketplace.json` gerado como espelho.
+- **Gate de confirmacao equivalente em todas as ferramentas** para `publish_flow`, `unpublish_flow` e `run_test_flow`: hook `ask` (Claude/Copilot), `beforeMCPExecution` com `permission: ask` (Cursor) e `approval_mode: "prompt"` (Codex).
+- **`scripts/build.mjs`**: sincroniza a versao em todos os manifestos e valida as skills (nome = diretorio, descricao <= 1024, sem referencias exclusivas do Claude). Workflow `validate.yml` roda o `--check` em todo PR.
+### Alterado
+- **Skills neutras de ferramenta:** referencias `/apipass-integrations:<skill>` viraram "skill `<skill>`"; subagentes, `AskUserQuestion`, `anthropic-skills:docx` e `$ARGUMENTS` agora sao citados como opcionais/exemplos do Claude, com alternativa para as demais ferramentas. Comportamento no Claude Code inalterado.
+- **Hook `confirm-publish.js`** agora filtra o nome da tool internamente (algumas ferramentas, como o VS Code, ignoram o `matcher`) e aceita o formato do Cursor (`--cursor`). O `matcher` do `hooks.json` ficou agnostico ao prefixo do nome da tool MCP.
 
 ## 0.18.3
 ### Adicionado

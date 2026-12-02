@@ -35,7 +35,7 @@ Verificar `apipass_auth_status`. Se não autenticado, chamar `apipass_login` ant
 Executar **em paralelo**:
 
 ```
-get_flow_development(flowId)          → estrutura completa (steps, counters, logEnabled)
+get_flow_development(flowId)          → estrutura completa (steps)
 get_flow_info(flowId)                 → metadados (nome, trigger, projeto)
 get_published_environments_for_flow(flowId) → environments publicados (para regra S1)
 ```
@@ -69,8 +69,7 @@ Aplicar **todas** as regras abaixo ao array de steps retornado por `get_flow_dev
 | # | Regra | Como detectar |
 |---|-------|---------------|
 | C1 | IDs duplicados ou vazios | Verificar unicidade de todos os `id` no array de steps |
-| C2 | Counter `lastGeneratedStepId` incorreto | Deve ser `max(sufixo numérico dos steps regulares) + 1`; step `a999` NÃO conta |
-| C3 | Counter `lastGeneratedLoopId` incorreto | Deve ser `(número de loops criados) + 1` |
+| C2 | IDs fora do padrão | Steps devem usar `a<n>`, loops `l<n>` e steps do loop `l<n>a<n>`; `trigger` e `a999` são fixos. Os contadores `lastGenerated*` são calculados pela API e só consideram ids nesse padrão |
 | C4 | Step de Stop (`a999`) ausente | Verificar se existe step com `id: "a999"` e `type: ".StopV2Step"` |
 | C5 | Stop sem campo `responses` | `.StopV2Step` sem `responses` → `publish_flow` falha com HTTP 400. **Ordem das responses:** a response com `default: true` é sempre a primeira no array, mas o engine a executa apenas quando nenhuma das outras condições é satisfeita — o comportamento de fallback é definido pelo flag `default: true`, não pela posição no array. As responses condicionais devem vir após a Default no array, e o engine as avalia independentemente da ordem. |
 | C6 | Tipo descontinuado `.StopStep` | Deve ser `.StopV2Step` |
@@ -224,6 +223,7 @@ Extrair queries dos campos `rawData`/`inputData` dos steps SQL para análise est
 | S6 | Response de erro sem mensagem amigável ao usuário | Status 4xx/5xx no Stop sem campo `message` descritivo |
 | S7 | Operações de escrita sem auditoria | INSERT/UPDATE/DELETE, email ou SMS sem nenhum step de registro de auditoria |
 | S8 | Fluxo async sem mecanismo de status/callback | Retorna 202 Accepted mas sem webhook de retorno, polling ou persistência de estado |
+| S9 | Fluxo sem métrica customizada para evento de negócio relevante | Fluxo processa pedidos, transações ou outro evento de negócio claro (valor monetário, quantidade, status de aprovação) mas não emite nenhuma métrica `flow_custom_*` (steps `COUNT`/`RATE`/`GAUGE`/`HISTOGRAM`/`SET`, ver skill `apipass-patterns` seção "Métricas customizadas") além das built-in automáticas — sugerir rodar a skill `suggest-metrics` neste fluxo |
 
 ---
 

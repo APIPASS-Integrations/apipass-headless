@@ -1,5 +1,9 @@
 # Changelog — apipass-integrations
 
+## 0.21.2
+### Corrigido
+- **Gotcha: XML/SOAP exportado como string pura pelo NodeJS vira objeto** (`apipass-gotchas`) — `$export(null, xmlString)` faz a plataforma converter o XML em objeto (perde prefixos e namespaces) e o HTTP step seguinte envia o objeto, nao o XML; o destino (ex. SAP via SOAP) responde erro de processamento mesmo com o mesmo payload funcionando no SoapUI. Correcao: exportar `{ envelope }` e usar `{{$.aN.body.envelope}}` no `rawData`. Inclui como confirmar a causa (NodeJS temporario com `fetch` mostrando `typeof` e a resposta bruta). Confirmado ao vivo num fluxo de producao (SAP/Dpaschoal, 02/12/2026).
+
 ## 0.21.1
 ### Corrigido
 - **Nomes de metrica documentados com sufixo `_total` indevido** (`apipass-patterns`, `build-dashboard`, `suggest-metrics`, `build-flow`, agentes `apipass-metrics-advisor`/`apipass-widget-builder`) — as metricas built-in (`flow_executed`, `flow_success`, `flow_errors`, `flow_throughput`) e as customizadas COUNT/RATE (`flow_custom_<nome>`) e HISTOGRAM (`flow_custom_<nome>_bucket`/`_sum`/`_count`) **nao levam** o sufixo `_total` que o Counter do Micrometer registra internamente — o catalogo (`list_metric_options`) e as queries do Monitor usam o nome ja sem esse sufixo. Confirmado testando ao vivo no Monitor (consulta a `flow_executed` retorna dado; a `flow_executed_total` nao retorna nada). O fix anterior do CONSOLE-2054 (review do PR #31) tinha adicionado esse sufixo com base no codigo-fonte do `core-route`, sem validar contra o comportamento real do catalogo/consulta.

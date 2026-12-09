@@ -150,7 +150,7 @@ plugins/apipass-integrations/            # FONTE UNICA do plugin
   hooks/hooks.json                       # gate de confirmacao (Claude, Copilot, VS Code)
   hooks/cursor-hooks.json                # gate de confirmacao (Cursor)
   hooks/confirm-publish.js               # script do gate (formatos Claude e Cursor)
-docs/muse/                               # guia do Muse, exemplo de settings, submissao e texto p/ a doc
+docs/muse/                               # guia do Muse, exemplo de settings e submissao
 scripts/build.mjs                        # sincroniza versoes e valida os manifestos
 ```
 

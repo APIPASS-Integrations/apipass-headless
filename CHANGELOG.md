@@ -3,7 +3,7 @@
 ## 0.22.0
 ### Adicionado
 - **Suporte ao Muse Code (Meta)**. O Muse Code le o formato do Claude, mas em plugins so admite servidores MCP stdio e rejeita (bloqueando a instalacao) o `.mcp.json` remoto da APIPASS. Novo manifesto nativo `plugins/apipass-integrations/.muse-plugin/plugin.json`, gerado pelo `scripts/build.mjs` (versao e lista de skills sincronizadas; validado pelo `--check` no CI), que declara so as skills. O servidor MCP e cadastrado a parte em `settings.json`.
-- **`docs/muse/`**: guia (com cada afirmacao marcada como confirmada ou hipotese, com fontes), `settings.example.json`, roteiro de submissao ao Muse Connector Platform (Meta) e proposta de texto para a pagina de documentacao no GitBook. README ganha a linha do Muse Code e a secao de instalacao.
+- **`docs/muse/`**: guia (com cada afirmacao marcada como confirmada ou hipotese, com fontes), `settings.example.json`, roteiro de submissao ao Muse Connector Platform (Meta) (o texto da pagina do GitBook foi para o repositorio de documentacao). README ganha a linha do Muse Code e a secao de instalacao.
 ### Pendente
 - Sugestao do conector dentro do chat do Muse depende de listagem aprovada pela Meta (ver `docs/muse/SUBMISSAO-MUSE-CONNECTORS.md`). Manifesto nativo ainda nao validado com `muse plugins validate`.
 

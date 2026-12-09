@@ -41,4 +41,4 @@ Este guia cobre o **Muse Code** (CLI/SDK de desenvolvedor da Meta) e deixa regis
 Ver [SUBMISSAO-MUSE-CONNECTORS.md](SUBMISSAO-MUSE-CONNECTORS.md).
 
 ## Texto para a documentacao publica (GitBook)
-Ver [PROPOSTA-PAGINA-DOCUMENTACAO.md](PROPOSTA-PAGINA-DOCUMENTACAO.md).
+A secao do Muse Code esta no repositorio de documentacao (APIPASS-Development/docs, PR 23), pagina [APIPASS Headless](https://docs.apipass.com.br/documentacao-apipass/guia-do-desenvolvedor/componentes-de-inteligencia-artificial/apipass-headless).

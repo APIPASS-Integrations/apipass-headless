@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "name": "apipass-integrations",
+  "displayName": "APIPASS Integrations",
+  "version": "0.22.0",
+  "description": "APIPASS Headless para Muse Code — skills para construir, executar e validar integracoes da APIPASS em linguagem natural. O servidor MCP remoto e cadastrado a parte (veja docs/muse/README.md).",
+  "compat": {
+    "source": "native",
+    "manifestDir": ".muse-plugin"
+  },
+  "capabilities": {
+    "skills": [
+      {
+        "id": "analyze-dashboard",
+        "path": "skills/analyze-dashboard/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "apipass-actions",
+        "path": "skills/apipass-actions/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "apipass-agent-actions",
+        "path": "skills/apipass-agent-actions/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "apipass-gotchas",
+        "path": "skills/apipass-gotchas/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "apipass-patterns",
+        "path": "skills/apipass-patterns/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "apipass-usage",
+        "path": "skills/apipass-usage/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "build-agent-flow",
+        "path": "skills/build-agent-flow/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "build-dashboard",
+        "path": "skills/build-dashboard/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "build-flow",
+        "path": "skills/build-flow/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "build-mcp-server",
+        "path": "skills/build-mcp-server/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "create-action",
+        "path": "skills/create-action/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "diff-versions",
+        "path": "skills/diff-versions/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "document-flows",
+        "path": "skills/document-flows/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "research-action",
+        "path": "skills/research-action/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "review-flow",
+        "path": "skills/review-flow/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "set-account",
+        "path": "skills/set-account/SKILL.md",
+        "enabledDefault": true
+      },
+      {
+        "id": "suggest-metrics",
+        "path": "skills/suggest-metrics/SKILL.md",
+        "enabledDefault": true
+      }
+    ]
+  }
+}

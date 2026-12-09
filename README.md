@@ -8,6 +8,7 @@
 | [Codex](https://developers.openai.com/codex) (CLI, IDE, app) | marketplace de plugins | `approval_mode: "prompt"` nas tools MCP |
 | [GitHub Copilot](https://github.com/features/copilot) (CLI e VS Code) | marketplace de plugins | hook `PreToolUse` → `ask` |
 | [Cursor](https://cursor.com) | marketplace de plugins (time) ou plugin local | hook `beforeMCPExecution` → `ask` |
+| [Muse Code](https://meta-models.github.io/muse-code-sdk/next/) (Meta) | marketplace + servidor MCP no `settings.json` | aprovacao manual (ver [guia](docs/muse/README.md)) |
 
 Construa, publique, teste e investigue integracoes da APIPASS conversando com a IA — voce descreve o que quer e ela planeja, monta, valida e executa, falando com a plataforma (via servidor MCP hospedado) como voce.
 
@@ -55,6 +56,14 @@ Habilite os agent plugins (`chat.plugins.enabled`), adicione o marketplace `APIP
 ### Cursor
 - **Time/empresa:** Dashboard → *Plugins & MCPs* → *Add Marketplace* → *Import from Repo* → `https://github.com/APIPASS-Integrations/apipass-headless`. Depois, *Customize* → *Install*.
 - **Local:** copie `plugins/apipass-integrations` para `~/.cursor/plugins/local/apipass-integrations` e rode *Developer: Reload Window*.
+
+### Muse Code (Meta)
+O Muse Code so admite servidores MCP stdio dentro de plugins, entao o servidor remoto da APIPASS e cadastrado a parte:
+```bash
+muse plugins marketplace add apipass-plugins APIPASS-Integrations/apipass-headless
+muse plugins install apipass-integrations@apipass-plugins
+```
+Depois acrescente o servidor de [`docs/muse/settings.example.json`](docs/muse/settings.example.json) ao `~/.config/muse/settings.json` e reinicie a sessao. Detalhes, o que foi confirmado e a situacao do Muse de consumo (conector no Muse Connector Platform) em [docs/muse/README.md](docs/muse/README.md).
 
 ### Outras ferramentas (instalacao manual)
 Qualquer agente com suporte a MCP e Agent Skills funciona:
@@ -134,12 +143,14 @@ plugins/apipass-integrations/            # FONTE UNICA do plugin
   .claude-plugin/plugin.json             # manifesto Claude/Copilot/VS Code (versao = fonte da verdade)
   .codex-plugin/plugin.json              # manifesto Codex (MCP com approval_mode "prompt")
   .cursor-plugin/plugin.json             # manifesto Cursor
+  .muse-plugin/plugin.json               # manifesto nativo do Muse Code (so skills; gerado pelo build)
   .mcp.json                              # servidor MCP hospedado
   skills/<nome>/SKILL.md                 # skills (padrao Agent Skills, neutras de ferramenta)
   agents/<nome>.md                       # subagentes especializados
   hooks/hooks.json                       # gate de confirmacao (Claude, Copilot, VS Code)
   hooks/cursor-hooks.json                # gate de confirmacao (Cursor)
   hooks/confirm-publish.js               # script do gate (formatos Claude e Cursor)
+docs/muse/                               # guia do Muse, exemplo de settings, submissao e texto p/ a doc
 scripts/build.mjs                        # sincroniza versoes e valida os manifestos
 ```
 

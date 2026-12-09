@@ -38,7 +38,7 @@ Este guia cobre o **Muse Code** (CLI/SDK de desenvolvedor da Meta) e deixa regis
 - **Custom Connectors** (usuario adiciona uma URL): citado na Central de Ajuda da Meta segundo resultado de busca; a pagina nao pode ser lida por conter so JavaScript.
 
 ### Depende da Meta / da APIPASS
-Ver [SUBMISSAO-MUSE-CONNECTORS.md](SUBMISSAO-MUSE-CONNECTORS.md).
+A submissao do conector ao Muse Connector Platform e conduzida fora deste repositorio.
 
 ## Texto para a documentacao publica (GitBook)
 A secao do Muse Code esta no repositorio de documentacao (APIPASS-Development/docs, PR 23), pagina [APIPASS Headless](https://docs.apipass.com.br/documentacao-apipass/guia-do-desenvolvedor/componentes-de-inteligencia-artificial/apipass-headless).

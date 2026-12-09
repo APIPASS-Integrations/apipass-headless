@@ -6,7 +6,7 @@
  * a versao em plugins/apipass-integrations/.claude-plugin/plugin.json.
  *
  * O script:
- *   1. sincroniza a versao em todos os manifestos (Claude, Codex, Cursor, Copilot);
+ *   1. sincroniza a versao em todos os manifestos (Claude, Codex, Cursor, Copilot, Muse);
  *   2. gera .github/plugin/marketplace.json (Copilot) a partir do marketplace do Claude;
  *   3. valida skills (frontmatter, nome = diretorio, descricao <= 1024, sem referencias
  *      exclusivas do Claude) e os JSON dos manifestos.
@@ -152,6 +152,24 @@ for (const dir of skills) {
   for (const { re, msg } of CLAUDE_ONLY) if (re.test(text)) errors.push(`${rel(path)}: ${msg}`);
 }
 console.log(`  ${skills.length} skills validadas`);
+
+// --- 4. Manifesto nativo do Muse Code (.muse-plugin/plugin.json), gerado das skills ---
+// O Muse Code le o formato do Claude, mas so admite servidores MCP stdio em plugins
+// (so campos do exemplo oficial; um `url` no .mcp.json bloqueia a instalacao). O manifesto nativo declara so as skills;
+// o servidor MCP remoto e cadastrado a parte (settings.json). Ver docs/muse/README.md.
+const museManifest = {
+  schemaVersion: 1,
+  name: 'apipass-integrations',
+  displayName: 'APIPASS Integrations',
+  version,
+  description:
+    'APIPASS Headless para Muse Code — skills para construir, executar e validar integracoes da APIPASS em linguagem natural. O servidor MCP remoto e cadastrado a parte (veja docs/muse/README.md).',
+  compat: { source: 'native', manifestDir: '.muse-plugin' },
+  capabilities: {
+    skills: [...skills].sort().map((id) => ({ id, path: `skills/${id}/SKILL.md`, enabledDefault: true })),
+  },
+};
+writeJsonIfChanged(join(PLUGIN, '.muse-plugin', 'plugin.json'), museManifest);
 
 if (drift.length) errors.push(`arquivos dessincronizados (rode "node scripts/build.mjs"): ${drift.join(', ')}`);
 if (errors.length) {

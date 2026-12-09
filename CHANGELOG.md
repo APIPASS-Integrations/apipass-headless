@@ -1,5 +1,12 @@
 # Changelog — apipass-integrations
 
+## 0.22.0
+### Adicionado
+- **Suporte ao Muse Code (Meta)**. O Muse Code le o formato do Claude, mas em plugins so admite servidores MCP stdio e rejeita (bloqueando a instalacao) o `.mcp.json` remoto da APIPASS. Novo manifesto nativo `plugins/apipass-integrations/.muse-plugin/plugin.json`, gerado pelo `scripts/build.mjs` (versao e lista de skills sincronizadas; validado pelo `--check` no CI), que declara so as skills. O servidor MCP e cadastrado a parte em `settings.json`.
+- **`docs/muse/`**: guia (com cada afirmacao marcada como confirmada ou hipotese, com fontes), `settings.example.json` (o texto da pagina do GitBook foi para o repositorio de documentacao). README ganha a linha do Muse Code e a secao de instalacao.
+### Pendente
+- Sugestao do conector dentro do chat do Muse depende de listagem aprovada pela Meta no Muse Connector Platform. Manifesto nativo ainda nao validado com `muse plugins validate`.
+
 ## 0.21.2
 ### Corrigido
 - **Gotcha: XML/SOAP exportado como string pura pelo NodeJS vira objeto** (`apipass-gotchas`) — `$export(null, xmlString)` faz a plataforma converter o XML em objeto (perde prefixos e namespaces) e o HTTP step seguinte envia o objeto, nao o XML; o destino (ex. SAP via SOAP) responde erro de processamento mesmo com o mesmo payload funcionando no SoapUI. Correcao: exportar `{ envelope }` e usar `{{$.aN.body.envelope}}` no `rawData`. Inclui como confirmar a causa (NodeJS temporario com `fetch` mostrando `typeof` e a resposta bruta). Confirmado ao vivo num fluxo de producao (SAP/Dpaschoal, 02/12/2026).

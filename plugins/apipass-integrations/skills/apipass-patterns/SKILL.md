@@ -492,6 +492,19 @@ Quando um fluxo faz varias chamadas HTTP em sequencia (ex. 4 consultas a um cata
 
 Mantenha o step de erro (ex. `a6`, um NodeJS que monta a mensagem) lendo cada chamada diretamente (`$.a1`, `$.a2`, ...) para o diagnostico detalhado — ele nao depende de qual switch roteou para ele, entao continua funcionando igual mesmo depois de remover os switches individuais.
 
+### Chamadas independentes: em paralelo, com o mesmo Switch na juncao
+Se nenhuma chamada usa a saida da outra, troque a cadeia `a1`→`a2`→`a3`→`a4` por caminhos paralelos: o step anterior aponta para as quatro, e cada uma aponta para o Switch consolidado, que vira a **juncao** (roda uma vez, depois de todas, e enxerga as quatro saidas). Montagem na skill `build-flow`, secao "Caminhos paralelos". Dois cuidados:
+- Use `failOnError: false` nas chamadas. Com `true`, a falha de uma pula a juncao e o Switch nem roda.
+- Respeite o limite de requisicoes da API de destino: em paralelo, todas chegam ao mesmo tempo.
+
+### Paralelo, subfluxo, loop ou fila?
+| Necessidade | Use |
+|---|---|
+| Poucas etapas fixas e independentes, com o resultado usado em seguida | Caminhos paralelos |
+| Disparar e seguir, sem esperar o resultado | `RunChildFlow` com `async: true` |
+| Repetir o mesmo processamento para cada item de uma lista | `LoopCanvas` (o numero de caminhos paralelos e fixo no desenho) |
+| Volume alto, retry ou desacoplamento | Fila AMS |
+
 ---
 
 ## Metricas customizadas — COUNT, RATE, GAUGE, HISTOGRAM, SET

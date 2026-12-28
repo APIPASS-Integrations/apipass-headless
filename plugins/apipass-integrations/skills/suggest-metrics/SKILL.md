@@ -36,7 +36,7 @@ Apresente o relatorio consolidado e pergunte quais sugestoes aplicar — por flu
 
 Para cada fluxo com sugestoes aprovadas:
 1. `get_flow_development(flowId)` para pegar os steps atuais (a numeracao `a<n>` pode ter mudado desde a analise).
-2. Insira o(s) step(s) de metrica no array, ajustando `id` (proximo `a<n>` livre), `nextSteps`/`previousSteps` dos steps vizinhos para encadear o novo step na posicao indicada (`afterStepId`), e `positionX`/`positionY` (ver convencao de layout na skill `build-flow`).
+2. Insira o(s) step(s) de metrica no array, ajustando `id` (proximo `a<n>` livre), `nextSteps`/`previousSteps` dos steps vizinhos para encadear o novo step na posicao indicada (`afterStepId`), e `positionX`/`positionY` (ver convencao de layout na skill `build-flow`). O step de `afterStepId` passa a apontar **so** para o novo step, que herda as saidas antigas (a ligacao para um `ErrorHandler` fica onde esta): uma saida a mais criaria um caminho paralelo. Se `afterStepId` for um Switch, insira a metrica so no ramo desejado. Se ja for uma ramificacao paralela, o novo step vira a ramificacao: leve junto o `parallelFailureMode` e ligue-o tambem ao mesmo `ErrorHandler`, se houver.
 3. `save_flow_development(flowId, steps, confirm: true)`.
 4. Confira o resultado com `get_flow_development(flowId)`.
 

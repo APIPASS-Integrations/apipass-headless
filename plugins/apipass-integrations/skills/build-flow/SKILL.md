@@ -256,15 +256,17 @@ No stop, referencie o erro via `{{$.a3.message}}` (não `.body`).
   "image": "stop",
   "label": "Fim",
   "nodeSize": "small",
+  "responses": [{ "description": "Default", "default": true, "groups": [], "responseData": { "status": "200", "contentType": "application/json", "headers": [], "body": "" } }],
   "nextSteps": [],
   "previousSteps": [{ "id": "aX", "type": "...", "label": "...", "image": "...", "output": null }]
 }
 ```
+**`responses` e obrigatorio em qualquer fluxo, inclusive com trigger scheduler.** O save e o `create_version` aceitam o Fim sem ele, mas o `publish_flow` falha com HTTP 400 (`reading 'map'`).
 
 **Content-Type real da resposta ignora o campo `responseData.contentType`.** Mesmo padrao do `bearerToken`/`contentType` de nivel raiz do `.service.http.HttpRequest` (ver secao "Step HTTP" abaixo): setar `responseData.contentType: "text/html"` (ou qualquer valor diferente de `application/json`) e aceito no `save_flow_development`, mas a resposta HTTP real sempre volta com `Content-Type: application/json`, independente do valor configurado. **Fix confirmado:** adicione em `responseData.headers` um item `{"label": "Content-Type", "value": "text/html; charset=utf-8"}` — isso sim reflete no header real (confirmado via `fetch(...).headers.get('content-type')` num navegador real contra o endpoint publicado). Mantenha `contentType` preenchido tambem por compatibilidade de schema, mas nunca confie nele isoladamente. Necessario sempre que o Stop precisar servir HTML/CSV/texto puro (ex. um dashboard "server-rendered" pela propria APIPASS) em vez do JSON padrao.
 
 **Fluxos com RestTrigger: sempre preencha `responses[]` com o campo `oas`.**
-O campo `responses` e obrigatorio para publicar (sem ele, `publish_flow` retorna HTTP 400). Alem disso, o sub-objeto `oas` em cada resposta alimenta o Swagger publico da APIPASS.
+Alem de obrigatorio para publicar (ver acima), em fluxo REST o sub-objeto `oas` em cada resposta alimenta o Swagger publico da APIPASS.
 - Uma entrada com `"default": true` e `"groups": []` (caminho feliz, fallback).
 - Entradas adicionais para cada codigo de erro com `groups` definindo a condicao de ativacao.
 - `oas.jsonSchema` e sempre uma **string** JSON serializada (nunca objeto).
@@ -306,7 +308,7 @@ Nao contam como caminho paralelo: a ligacao para um `.utility.error.ErrorHandler
 | `STOP_ON_ERROR` (padrao, tambem quando ausente) | O fluxo falha na hora. O step que ja rodava em outro caminho termina, mas nenhum seguinte comeca |
 | `WAIT_ALL` | Os outros caminhos vao ate o fim, e so entao a falha e tratada |
 
-  **Nos dois modos, se um caminho falhou a juncao NAO roda**: o fluxo vai para o `ErrorHandler` ligado ao step de ramificacao ou, sem ele, termina com erro no Fim. Nesse ErrorHandler, `{{$.parallelFailedBranches.stepIds}}` traz o id do primeiro step de cada caminho que falhou.
+  **Nos dois modos, se um caminho falhou a juncao NAO roda**: o fluxo vai para o `ErrorHandler` ligado ao step de ramificacao ou, sem ele, direto para o Fim. Com ou sem `ErrorHandler`, a execucao termina com status `ERROR`. A partir desse ErrorHandler, `{{$.parallelFailedBranches.stepIds}}` traz o id do primeiro step de cada caminho que falhou (ex. `["a1"]`). Use essa forma `{{...}}` nos campos dos steps ou no Fim: dentro do `code` de um NodeJS, `$.parallelFailedBranches` chega vazio.
 - **Para juntar mesmo com erro:** `failOnError: false` no step que pode falhar, ou um `ErrorHandler` ligado a ele. O caminho conta como concluido e a juncao roda — entao valide o resultado de cada caminho nela (ex. `responseStatusCode`) antes de usar.
 - **Escolha do modo:** `STOP_ON_ERROR` para leituras, em que nao vale esperar o resto. Se os caminhos **gravam** dados, prefira `WAIT_ALL`: nada e desfeito nos outros caminhos, e com `STOP_ON_ERROR` eles podem parar no meio.
 
@@ -314,10 +316,11 @@ Nao contam como caminho paralelo: a ligacao para um `.utility.error.ErrorHandler
 - Ligar a ramificacao a outro step **e** direto ao `a999` (ou direto a juncao). O destino roda uma vez a mais, e num fluxo REST a resposta pode sair antes de o trabalho terminar.
 - Fazer um caminho desembocar no meio de outro da mesma ramificacao: os steps em comum podem rodar mais de uma vez.
 - Ligar um step de erro comum (ex. a acao `ERROR_ROUTE`) como segunda saida. Ele roda **sempre**, e a execucao termina com erro mesmo com tudo certo. Use `.utility.error.ErrorHandler` ou um Switch.
-- Ramificar direto do `.StartLoop`: ponha um step antes e ramifique dele (dentro do loop a ramificacao segue as mesmas regras, e sem juncao os caminhos terminam no `.StopLoop`).
-- Usar `BreakLoop`/`ContinueLoop` dentro de um caminho paralelo: comportamento nao validado.
+- Ramificar direto do `.StartLoop`: a juncao do corpo roda **uma vez por caminho**, em vez de uma so (se ela grava, grava em dobro). Ponha um step antes e ramifique dele.
 
-A execucao paralela e habilitada por conta. Para confirmar que rodou em paralelo, veja em `list_step_execution_logs` se os horarios dos caminhos se sobrepoem; se um caminho nem aparece, peca ao usuario para falar com o time APIPASS.
+**Dentro de um loop**, ramificando de um step do corpo, valem as mesmas regras; sem juncao, os caminhos terminam no `.StopLoop`. Um `BreakLoop` num dos caminhos encerra o loop naquela iteracao, mas so depois que os outros caminhos terminam. `ContinueLoop` dentro de um caminho paralelo nao foi validado: evite.
+
+A execucao paralela e habilitada por conta. Para confirmar que rodou em paralelo, veja em `list_step_execution_logs` se os horarios dos caminhos se sobrepoem (os steps de dentro de um loop nao aparecem ali; compare o `summary.totalRequests` de `get_flow_execution_log` com o esperado); se um caminho nem aparece, peca ao usuario para falar com o time APIPASS.
 
 ### Conexoes entre steps
 - `nextSteps[].sourceUUID`: `"integration-step-uuid-sourceEndpoint-{id-origem}"`
@@ -440,7 +443,7 @@ A publicacao depende de uma versao, e a versao depende do save. Ordem:
 1. `save_flow_development(...)` — grava os steps.
 2. `create_version(flowId, comment?, confirm: true)` — cria o snapshot (versao).
 3. `publish_flow(environmentId, historyId, confirm: true)` — publica a versao no environment (use `list_environments` / `get_published_environments_for_flow` para achar os ids).
-Para testar antes de publicar: `run_test_flow(flowId, environmentId, payload, confirm: true)`. Todas essas operacoes tem efeito real — confirme com o usuario.
+Para testar: `run_test_flow(flowId, environmentId, payload, confirm: true)`. Ele roda a versao **publicada** no environment, nao o rascunho: publique antes num environment de teste e repita a cadeia a cada edicao. Todas essas operacoes tem efeito real — confirme com o usuario.
 
 Fluxo com trigger MCP Tool: depois de publicado, vincule-o a um MCP Server e publique o servidor (skill `build-mcp-server`). A ferramenta so aparece para o agente nos environments onde o fluxo esta publicado. Antes de **despublicar** um fluxo, confira com `list_flow_mcp_servers(flowId)` se ele e ferramenta de algum servidor publicado e avise o usuario: os agentes perdem a ferramenta na hora.
 

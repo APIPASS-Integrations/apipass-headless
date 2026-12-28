@@ -1,5 +1,13 @@
 # Changelog — apipass-integrations
 
+## 0.23.1
+### Corrigido
+Ajustes depois de montar e executar fluxos paralelos de ponta a ponta pelo servidor MCP:
+- `build-flow`: o exemplo do step de fim passa a trazer `responses`, obrigatorio para publicar com qualquer trigger; `run_test_flow` roda a versao publicada, nao o rascunho; a falha de um caminho termina a execucao com status `ERROR` mesmo com `ErrorHandler`; `{{$.parallelFailedBranches.stepIds}}` so funciona em campos com interpolacao, nao no `code` de um NodeJS.
+- `build-flow`: `BreakLoop` dentro de um caminho paralelo foi validado (encerra o loop depois que os outros caminhos terminam). `ContinueLoop` segue sem validacao.
+- `review-flow`: PAR9 (ramificar direto do inicio do loop) passa a critico, porque a juncao roda uma vez por caminho.
+- `apipass-gotchas`: tres sintomas novos de caminhos paralelos.
+
 ## 0.23.0
 ### Adicionado
 - **Execucao paralela de steps** — um step que nao e Switch, com duas ou mais saidas, roda todas ao mesmo tempo. As skills passam a montar, revisar e depurar esse caso:

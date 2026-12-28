@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "apipass-integrations",
   "displayName": "APIPASS Integrations",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "description": "APIPASS Headless para Muse Code — skills para construir, executar e validar integracoes da APIPASS em linguagem natural. O servidor MCP remoto e cadastrado a parte (veja docs/muse/README.md).",
   "compat": {
     "source": "native",

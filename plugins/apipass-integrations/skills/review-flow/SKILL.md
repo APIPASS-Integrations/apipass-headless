@@ -122,7 +122,7 @@ Um step que não é Switch e tem **duas ou mais saídas** executa todas ao mesmo
 | PAR6 | Ramificação possivelmente não intencional | 🟡 | Duas ou mais saídas em que algum caminho grava, envia ou publica (HTTP de escrita, SQL, AMS, e-mail, subfluxo), sem indicação de que era para rodar em paralelo. **Perguntar ao usuário** se todos os caminhos devem rodar; não remover por conta própria |
 | PAR7 | Escrita em paralelo com `STOP_ON_ERROR` | 🟡 | Dois ou mais caminhos gravam dados e `parallelFailureMode` está ausente ou é `STOP_ON_ERROR` — a falha de um interrompe os outros no meio, sem desfazer o que já foi gravado. Sugerir `WAIT_ALL` e um `ErrorHandler` na ramificação |
 | PAR8 | Junção não valida caminho tolerante a erro | 🟡 | Step de um caminho com `failOnError: false` (ou com `ErrorHandler` próprio) e junção que usa a saída dele sem verificar — a junção roda mesmo com o erro |
-| PAR9 | Ramificação direto do início do loop | 🟡 | `.StartLoop` com duas ou mais saídas e um step de junção no corpo — a junção pode rodar mais de uma vez. Correção: pôr um step antes e ramificar dele |
+| PAR9 | Ramificação direto do início do loop | 🔴 | `.StartLoop` com duas ou mais saídas e um step de junção no corpo — a junção roda uma vez por caminho em cada iteração (se grava ou envia, faz em dobro). Correção: pôr um step antes e ramificar dele |
 | PAR10 | Chamadas independentes em sequência | 🔵 | Duas ou mais chamadas externas seguidas em que nenhuma usa a saída da anterior — candidatas a caminhos paralelos para reduzir o tempo total |
 
 **Falsos positivos — não reportar:** step com uma saída normal e outra para `.utility.error.ErrorHandler`; Switch com vários ramos; ramificação em que cada caminho segue o seu trajeto e todos terminam na junção ou no Fim.

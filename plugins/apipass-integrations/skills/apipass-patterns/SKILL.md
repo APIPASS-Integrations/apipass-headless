@@ -142,7 +142,7 @@ Sempre preencha o campo `oas` ao criar ou editar fluxos com RestTrigger.
 ## Teste de fluxo
 - `list_test_flows(flowId)` — cenarios de teste existentes.
 - `create_test_flow(name, flowId, environmentId, payload, confirm: true)` — cria um cenario.
-- `run_test_flow(flowId, environmentId, payload, confirm: true)` — **executa** o fluxo com o payload no environment (efeito real: cria execucao e roda os passos). Sempre confirme com o usuario, nomeando o environment e o que sera disparado. Depois, investigue o resultado pelos logs (ver a skill `apipass-gotchas`).
+- `run_test_flow(flowId, environmentId, payload, confirm: true)` — **executa** a versao publicada do fluxo com o payload no environment (efeito real: cria execucao e roda os passos). Sempre confirme com o usuario, nomeando o environment e o que sera disparado. Depois, investigue o resultado pelos logs (ver a skill `apipass-gotchas`).
 
 ## Campos derivados no save (nao setar a mao)
 O `save_flow_development` preenche/deriva automaticamente alguns campos — o builder NAO precisa enviar:

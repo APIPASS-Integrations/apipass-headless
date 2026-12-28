@@ -128,5 +128,7 @@ O que ativa o desvio e `failOnError: true` no step que pode falhar. Exemplo (HTT
 ```
 Varios steps podem apontar para o MESMO ErrorHandler (rota de erro compartilhada).
 
+> So o `.utility.error.ErrorHandler` funciona como desvio de erro. Qualquer **outra** segunda saida (inclusive para a acao `ERROR_ROUTE`) vira um caminho paralelo e roda sempre — ver a skill `build-flow`, secao "Caminhos paralelos".
+
 ## Gatilho (primeiro passo)
 Todo fluxo comeca por um passo de gatilho. Descubra os tipos de gatilho disponiveis via `list_action_groups` / `list_actions` (o catalogo da conta dita os nomes). Escolha o gatilho conforme a intencao do usuario (agendado, webhook, manual, etc.) e confirme o `type` exato antes de montar.

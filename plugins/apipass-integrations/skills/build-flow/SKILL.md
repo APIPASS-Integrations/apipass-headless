@@ -19,6 +19,7 @@ As ferramentas operam como o usuario autenticado (Keycloak). Se alguma retornar 
 ## 1. Planejar (antes de qualquer chamada que escreve)
 - Esclareca a intencao: gatilho (trigger), acoes envolvidas, tratamento de erro, casos de borda.
 - Veja o contexto: `list_projects` e, se aplicavel, `list_flows(projectId)`.
+- Ha etapas independentes entre si (ex. consultas a APIs diferentes)? Proponha caminhos paralelos (secao 2b, "Caminhos paralelos") e combine o que acontece se um deles falhar.
 - Faca 2-3 perguntas de design numa unica mensagem. Confirme o plano antes de construir.
 
 ## 2. Pesquisar as acoes (catalogo)
@@ -270,9 +271,58 @@ O campo `responses` e obrigatorio para publicar (sem ele, `publish_flow` retorna
 
 Ver shape completo e exemplos na skill `apipass-patterns` (secao "Documentacao OpenAPI (OAS)").
 
+### Caminhos paralelos (ramificacao e juncao)
+Nao existe um step "paralelo". **Qualquer step que nao seja Switch, com duas ou mais saidas em `nextSteps`, executa todas ao mesmo tempo** (inclusive o trigger). Por isso:
+- **Use de proposito** quando as etapas sao independentes (ex. consultar duas APIs): o tempo total fica perto do caminho mais lento, nao da soma. Se uma etapa precisa do resultado da outra, mantenha em sequencia.
+- **Nunca deixe uma segunda saida por acaso.** Ao inserir um step entre dois outros, troque a ligacao antiga; nao some a nova a ela.
+
+Nao contam como caminho paralelo: a ligacao para um `.utility.error.ErrorHandler` (so roda em falha), as saidas de um Switch (ele escolhe uma so) e ligacoes com `"state": "UNLINKED"`.
+
+```json
+[
+  { "id": "a0", "label": "Preparar consulta", "type": ".utility.nodejs.NodeJSUtility", "image": "nodejs",
+    "parallelFailureMode": "STOP_ON_ERROR", "positionX": 8400, "positionY": 8718,
+    "nextSteps": [
+      { "id": "a1", "type": ".service.http.HttpRequest", "state": "LINKED", "sourceUUID": "integration-step-uuid-sourceEndpoint-a0", "targetUUID": "integration-step-uuid-targetEndpoint-a1" },
+      { "id": "a2", "type": ".service.http.HttpRequest", "state": "LINKED", "sourceUUID": "integration-step-uuid-sourceEndpoint-a0", "targetUUID": "integration-step-uuid-targetEndpoint-a2" }
+    ] },
+  { "id": "a1", "label": "Consultar cliente", "type": ".service.http.HttpRequest", "image": "http", "positionX": 8610, "positionY": 8603,
+    "nextSteps": [{ "id": "a3", "type": ".utility.nodejs.NodeJSUtility", "state": "LINKED", "sourceUUID": "integration-step-uuid-sourceEndpoint-a1", "targetUUID": "integration-step-uuid-targetEndpoint-a3" }] },
+  { "id": "a2", "label": "Consultar estoque", "type": ".service.http.HttpRequest", "image": "http", "positionX": 8610, "positionY": 8833,
+    "nextSteps": [{ "id": "a3", "type": ".utility.nodejs.NodeJSUtility", "state": "LINKED", "sourceUUID": "integration-step-uuid-sourceEndpoint-a2", "targetUUID": "integration-step-uuid-targetEndpoint-a3" }] },
+  { "id": "a3", "label": "Juntar resultados", "type": ".utility.nodejs.NodeJSUtility", "image": "nodejs", "positionX": 8820, "positionY": 8718,
+    "code": "$export(null, { cliente: $.a1.body, estoque: $.a2.body })" }
+]
+```
+(campos comuns, `previousSteps` e a saida do `a3` omitidos; o `previousSteps` do `a3` lista `a1` **e** `a2`)
+
+- **Juncao (`a3`):** e o primeiro step por onde **todos** os caminhos passam obrigatoriamente. A plataforma calcula sozinha a partir das ligacoes — nao envie nenhum campo de juncao. Ela roda **uma vez**, depois que todos terminam, e enxerga a saida de cada caminho (`{{$.a1...}}`, `{{$.a2...}}`). Um step que um Switch pode pular nao e juncao.
+- **Sem juncao:** ligue o ultimo step de cada caminho ao `a999`. O Fim roda uma vez, depois de todos, e tambem enxerga as saidas.
+- **Dados:** cada caminho recebe uma copia do que existia ate a ramificacao. Um caminho **nao** enxerga a saida do outro; referencias cruzadas so a partir da juncao.
+- **`parallelFailureMode`** vai no topo do **step de ramificacao** e vale para todos os caminhos dele:
+
+| Valor | Quando um caminho falha |
+|---|---|
+| `STOP_ON_ERROR` (padrao, tambem quando ausente) | O fluxo falha na hora. O step que ja rodava em outro caminho termina, mas nenhum seguinte comeca |
+| `WAIT_ALL` | Os outros caminhos vao ate o fim, e so entao a falha e tratada |
+
+  **Nos dois modos, se um caminho falhou a juncao NAO roda**: o fluxo vai para o `ErrorHandler` ligado ao step de ramificacao ou, sem ele, termina com erro no Fim. Nesse ErrorHandler, `{{$.parallelFailedBranches.stepIds}}` traz o id do primeiro step de cada caminho que falhou.
+- **Para juntar mesmo com erro:** `failOnError: false` no step que pode falhar, ou um `ErrorHandler` ligado a ele. O caminho conta como concluido e a juncao roda — entao valide o resultado de cada caminho nela (ex. `responseStatusCode`) antes de usar.
+- **Escolha do modo:** `STOP_ON_ERROR` para leituras, em que nao vale esperar o resto. Se os caminhos **gravam** dados, prefira `WAIT_ALL`: nada e desfeito nos outros caminhos, e com `STOP_ON_ERROR` eles podem parar no meio.
+
+**Nao faca:**
+- Ligar a ramificacao a outro step **e** direto ao `a999` (ou direto a juncao). O destino roda uma vez a mais, e num fluxo REST a resposta pode sair antes de o trabalho terminar.
+- Fazer um caminho desembocar no meio de outro da mesma ramificacao: os steps em comum podem rodar mais de uma vez.
+- Ligar um step de erro comum (ex. a acao `ERROR_ROUTE`) como segunda saida. Ele roda **sempre**, e a execucao termina com erro mesmo com tudo certo. Use `.utility.error.ErrorHandler` ou um Switch.
+- Ramificar direto do `.StartLoop`: ponha um step antes e ramifique dele (dentro do loop a ramificacao segue as mesmas regras, e sem juncao os caminhos terminam no `.StopLoop`).
+- Usar `BreakLoop`/`ContinueLoop` dentro de um caminho paralelo: comportamento nao validado.
+
+A execucao paralela e habilitada por conta. Para confirmar que rodou em paralelo, veja em `list_step_execution_logs` se os horarios dos caminhos se sobrepoem; se um caminho nem aparece, peca ao usuario para falar com o time APIPASS.
+
 ### Conexoes entre steps
 - `nextSteps[].sourceUUID`: `"integration-step-uuid-sourceEndpoint-{id-origem}"`
 - `nextSteps[].targetUUID`: `"integration-step-uuid-targetEndpoint-{id-destino}"`
+- Mais de um item em `nextSteps` = caminhos paralelos (exceto Switch e `ErrorHandler`) — ver a secao acima
 - Cada step tem `previousSteps` listando quem chega nele: `{ id, type, label, image, output: null }`
 
 ### Posicoes (layout horizontal, incremento de 210)
@@ -282,6 +332,7 @@ Ver shape completo e exemplos na skill `apipass-patterns` (secao "Documentacao O
 - a1: `positionX: 8610, positionY: 8718`
 - a2: `positionX: 8820, positionY: 8718`
 - a999: positionX do ultimo step regular + 210
+- **Caminhos paralelos**: mesmo `positionX`, `positionY` espacado de 230 em torno da linha principal (2 caminhos: `8603` e `8833`; 3: `8488`, `8718`, `8948`). A juncao volta para `8718`.
 - **Loop (`LoopCanvas`)**: os steps dentro de `loopSteps` usam um espaco de coordenadas PROPRIO do canvas do loop (recomece em ~`8000`, ex. `l1StartLoop: 8043,8718`, incrementando 210), independente das posicoes do canvas principal.
 
 ### Acesso a saida de steps — nao existe um `.body` universal

@@ -1,5 +1,17 @@
 # Changelog — apipass-integrations
 
+## 0.23.0
+### Adicionado
+- **Execucao paralela de steps** — um step que nao e Switch, com duas ou mais saidas, roda todas ao mesmo tempo. As skills passam a montar, revisar e depurar esse caso:
+  - `build-flow`: secao "Caminhos paralelos (ramificacao e juncao)" com o shape, a juncao calculada pela plataforma, os dados de cada caminho, `parallelFailureMode` (`STOP_ON_ERROR`/`WAIT_ALL`), o que evitar e as posicoes no canvas.
+  - `review-flow`: regras PAR1 a PAR10 (step de erro ligado como saida comum, ligacao extra para o Fim, ligacao que o canvas nao desenha, leitura de caminho irmao, escrita em paralelo, chamadas independentes em sequencia) e os falsos positivos.
+  - `apipass-gotchas`: tabela "Caminhos paralelos" com sintoma, causa e correcao.
+  - `apipass-patterns`: chamadas HTTP independentes em paralelo com o Switch consolidado na juncao, e quando usar paralelo, subfluxo, loop ou fila.
+### Alterado
+- `apipass-actions`: deixa explicito que so o `ErrorHandler` e desvio de erro; `suggest-metrics`: inserir a metrica sem criar uma segunda saida; `diff-versions`: compara `parallelFailureMode` e destaca mudancas no numero de saidas.
+### Pendente
+- Regras conferidas na documentacao publica e na implementacao da plataforma; falta validar a montagem de ponta a ponta pelo servidor MCP.
+
 ## 0.22.0
 ### Adicionado
 - **Suporte ao Muse Code (Meta)**. O Muse Code le o formato do Claude, mas em plugins so admite servidores MCP stdio e rejeita (bloqueando a instalacao) o `.mcp.json` remoto da APIPASS. Novo manifesto nativo `plugins/apipass-integrations/.muse-plugin/plugin.json`, gerado pelo `scripts/build.mjs` (versao e lista de skills sincronizadas; validado pelo `--check` no CI), que declara so as skills. O servidor MCP e cadastrado a parte em `settings.json`.

@@ -108,6 +108,25 @@ Aplicar **todas** as regras abaixo ao array de steps retornado por `get_flow_dev
 | W5 | RunChildFlow sem uso do output | Step filho chamado mas `{{$.aN.body...}}` não referenciado por nenhum step posterior |
 | W5b | `errorMessage` de RunChildFlow com conteúdo indefinido — falso positivo | **Não** reportar como problema o uso de `{{$.aN.body}}` no `errorMessage` de um ERROR_ROUTE dentro de um caminho "Tratar Erro" quando `aN` é um `RunChildFlow`. O body do RunChildFlow contém a response do Stop do subfluxo filho, que pode ser estruturada e descritiva. **Antes de reportar**, verificar se o Stop do subfluxo filho tem responses de erro configuradas (`status: "ERROR"` ou condição genérica `{{$.flowExecution.status}}` ≠ `OK`). Se o filho tiver responses de erro, o body estará populado com dados úteis e não há problema. Só reportar se o filho **não tiver** nenhuma response de erro no Stop — nesse caso o body pode ser nulo ou genérico em cenários de falha. |
 
+### 4d-bis. Caminhos Paralelos (Crítico/Aviso/Sugestão)
+
+Um step que não é Switch e tem **duas ou mais saídas** executa todas ao mesmo tempo (skill `build-flow`, seção "Caminhos paralelos"). Contar as saídas distintas em `nextSteps`, **ignorando** as que apontam para `.utility.error.ErrorHandler` e as com `state: "UNLINKED"`. Verificar também dentro de `loopSteps`.
+
+| # | Regra | Sev. | Como detectar |
+|---|-------|------|---------------|
+| PAR1 | Step de erro ligado como saída comum | 🔴 | Uma das saídas aponta para um step de erro que **não** é `.utility.error.ErrorHandler` (ex.: ação `ERROR_ROUTE`, ou step com label "Erro"/"Tratar erro"). Ele roda sempre e a execução termina com erro mesmo quando tudo deu certo. Correção: usar `ErrorHandler` ou um Switch |
+| PAR2 | Saída extra direto para o Fim | 🟡 | O step aponta para `a999` (ou `.StopLoop`) **e** para outro step. O Fim roda uma vez a mais. Em fluxo que responde a quem chamou (ex.: trigger REST), reportar como 🔴: a resposta pode sair antes de o trabalho terminar. Correção: remover a ligação direta |
+| PAR3 | Ligação que o canvas não desenha | 🔴 | Item de `nextSteps` cujo `sourceUUID` não é `integration-step-uuid-sourceEndpoint-<id do step>` ou cujo `targetUUID` não é `integration-step-uuid-targetEndpoint-<id do destino>`. As formas antigas `Right-<id>` na origem e `Left-<id>` no destino são válidas. As demais (ex.: `Left-<id>` na origem) não aparecem no canvas, mas são executadas: podem criar um caminho paralelo escondido ou um laço sem fim |
+| PAR4 | Caminho lê a saída de um caminho irmão | 🔴 | Step de um caminho interpola `{{$.aN}}` de um step que está em outro caminho da mesma ramificação — o valor não existe ali. Correção: mover a leitura para a junção, ou pôr os steps em sequência |
+| PAR5 | Caminho desemboca em outro | 🟡 | Um destino direto da ramificação também é alcançado por outro caminho dela (inclui ligar a ramificação direto à junção) — os steps em comum podem rodar mais de uma vez |
+| PAR6 | Ramificação possivelmente não intencional | 🟡 | Duas ou mais saídas em que algum caminho grava, envia ou publica (HTTP de escrita, SQL, AMS, e-mail, subfluxo), sem indicação de que era para rodar em paralelo. **Perguntar ao usuário** se todos os caminhos devem rodar; não remover por conta própria |
+| PAR7 | Escrita em paralelo com `STOP_ON_ERROR` | 🟡 | Dois ou mais caminhos gravam dados e `parallelFailureMode` está ausente ou é `STOP_ON_ERROR` — a falha de um interrompe os outros no meio, sem desfazer o que já foi gravado. Sugerir `WAIT_ALL` e um `ErrorHandler` na ramificação |
+| PAR8 | Junção não valida caminho tolerante a erro | 🟡 | Step de um caminho com `failOnError: false` (ou com `ErrorHandler` próprio) e junção que usa a saída dele sem verificar — a junção roda mesmo com o erro |
+| PAR9 | Ramificação direto do início do loop | 🟡 | `.StartLoop` com duas ou mais saídas e um step de junção no corpo — a junção pode rodar mais de uma vez. Correção: pôr um step antes e ramificar dele |
+| PAR10 | Chamadas independentes em sequência | 🔵 | Duas ou mais chamadas externas seguidas em que nenhuma usa a saída da anterior — candidatas a caminhos paralelos para reduzir o tempo total |
+
+**Falsos positivos — não reportar:** step com uma saída normal e outra para `.utility.error.ErrorHandler`; Switch com vários ramos; ramificação em que cada caminho segue o seu trajeto e todos terminam na junção ou no Fim.
+
 ### 4e. Sincronismo, Assincronismo e Performance (Aviso)
 
 | # | Regra | Como detectar |
@@ -312,6 +331,7 @@ Sempre oferecer as opções ao usuário:
 - Ser **específico**: nomear o `id` do step afetado, o campo problemático e o valor encontrado.
 - Não inventar findings — só reportar o que foi observado na estrutura real do fluxo.
 - Steps com `nextSteps: []` ou sem `nextSteps` **não são** rotas desconectadas — o engine os encaminha implicitamente ao Stop quando o fluxo possui ao menos uma conexão explícita a `a999`. Só reportar como problema se absolutamente nenhum step conectar ao Stop.
+- Para PAR1–PAR10 (paralelismo): montar primeiro a lista de steps com mais de uma saída e só então aplicar as regras. Ligação removida muda o que o fluxo executa — mostrar ao usuário qual ligação sai (`origem → destino`) e confirmar antes de salvar.
 - Para W9/W10 (persistência) e W6–W8 (async), usar julgamento contextual: fluxos de log/auditoria podem não precisar de persistência adicional.
 - Detecção de C16/C17 (valores hardcoded): evitar false positives em IDs de autorização legítimos — focar em URLs completas, IPs e strings que claramente são configurações de ambiente.
 - Para AUTH1–AUTH6: chamar `list_authorizations` uma vez para ter o catálogo de `authId` válidos do projeto; não reportar AUTH1 em steps que por design não requerem auth (ex.: StopV2Step, Switch, Loop).

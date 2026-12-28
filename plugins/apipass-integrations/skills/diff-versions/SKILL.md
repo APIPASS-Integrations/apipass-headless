@@ -76,7 +76,8 @@ Para steps **MODIFICADOS**, liste apenas os campos que mudaram. Campos relevante
 - `conditions` (para Switch)
 - `jsFileAsString` (código NodeJS — se mudou, indique "código alterado")
 - `authId`, `authProvider`
-- `failOnError`, `async`
+- `failOnError`, `async`, `parallelFailureMode`
+- `nextSteps`: destinos que entraram ou sairam. Destaque quando um step passa a ter (ou deixa de ter) mais de uma saida, porque isso liga ou desliga a execucao em paralelo (skill `build-flow`, secao "Caminhos paralelos")
 - `name` / `label` do step
 
 ---
